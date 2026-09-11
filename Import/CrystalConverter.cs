@@ -516,7 +516,7 @@ namespace DevExpress.XtraReports.Import {
         #endregion
 
         public static UnrecognizedFunctionBehavior UnrecognizedFunctionBehavior { get; set; } = UnrecognizedFunctionBehavior.InsertWarning;
-        public static bool DefaultSelectFullTableSchema { get; set; } = true;
+        public static bool DefaultSelectFullTableSchema { get; set; } = false;
         public static string FilterString { get { return "Crystal Reports (*.rpt)|*.rpt"; } }
         static readonly char[] DotSeparator = { '.' };
 
@@ -662,8 +662,8 @@ namespace DevExpress.XtraReports.Import {
             if(selectQuery.Tables.Count > 0) {
                 if(crystalTableLinks != null) {
                     foreach(TableLink crystalTableLink in crystalTableLinks) {
-                        DataAccess.Sql.Table parentTable = selectQuery.Tables.FirstOrDefault(x => x.Name == crystalTableLink.SourceTable.Location);
-                        DataAccess.Sql.Table nestedTable = selectQuery.Tables.FirstOrDefault(x => x.Name == crystalTableLink.DestinationTable.Location);
+                        DataAccess.Sql.Table parentTable = selectQuery.Tables.FirstOrDefault(x => x.ActualName == crystalTableLink.SourceTable.Name);
+                        DataAccess.Sql.Table nestedTable = selectQuery.Tables.FirstOrDefault(x => x.ActualName == crystalTableLink.DestinationTable.Name);
                         if(parentTable != null && nestedTable != null) {
                             var rasTableLink = GetRasObject<CrystalDecisions.ReportAppServer.DataDefModel.ISCRTableLink>(crystalTableLink);
                             SqlJoinType joinType = CrystalTypeConverter.ConvertToJoinType(rasTableLink.JoinType);
@@ -682,7 +682,8 @@ namespace DevExpress.XtraReports.Import {
         }
 
         void FillSelectQueryDefinition(SelectQuery selectQuery, Dictionary<string, Type> selectQueryColumns, HashSet<string> selectQueryDisplayColumnNames, Cr.Table crystalTable, Func<Cr.Table, DatabaseFieldDefinition, bool> columnsFilter = null) {
-            DataAccess.Sql.Table table = selectQuery.AddTable(crystalTable.Name);
+            DataAccess.Sql.Table table = selectQuery.AddTable(crystalTable.Location);
+            table.Alias = crystalTable.Name;
             foreach(DatabaseFieldDefinition crystalTableColumn in crystalTable.Fields) {
                 if(columnsFilter?.Invoke(crystalTable, crystalTableColumn) == false
                     || (columnsFilter == null && !SelectFullTableSchema.GetValueOrDefault(DefaultSelectFullTableSchema) && crystalTableColumn.UseCount == 0))
