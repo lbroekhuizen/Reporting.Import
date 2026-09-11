@@ -110,6 +110,9 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                     Assert(parameters.Count == 1);
                     return new FunctionOperator(FunctionOperatorType.Upper, parameters);
                 case "trim":
+                case "rtrim":
+                case "righttrim":
+                case "trimright":
                     Assert(parameters.Count == 1);
                     return new FunctionOperator(FunctionOperatorType.Trim, parameters);
                 case "mid":

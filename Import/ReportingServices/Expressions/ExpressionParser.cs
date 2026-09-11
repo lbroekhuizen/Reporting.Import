@@ -187,6 +187,9 @@ namespace DevExpress.XtraReports.Import.ReportingServices.Expressions {
                     Assert(parameters.Count == 1, "CInt");
                     return new FunctionOperator(FunctionOperatorType.ToInt, parameters[0]);
                 case "trim":
+                case "rtrim":
+                case "righttrim":
+                case "trimright":
                     Assert(parameters.Count == 1, "Trim");
                     return new FunctionOperator(FunctionOperatorType.Trim, parameters[0]);
                 case "ucase":
