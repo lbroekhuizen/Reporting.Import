@@ -2,29 +2,41 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using DevExpress.XtraReports.UI;
 
 namespace DevExpress.XtraReports.Import {
     class Program {
-        static void Main(string[] args) {
+        static int Main(string[] args) {
             try {
+                if(args.Length == 1 && args[0] == "--supports-skip-existing") {
+                    Console.WriteLine("skip-existing-v1");
+                    return 0;
+                }
                 Dictionary<string, string> argDictionary = CreateArgDictionary(args);
                 string inputFile;
                 string outputFile;
                 if(!argDictionary.TryGetValue("/in", out inputFile) || !argDictionary.TryGetValue("/out", out outputFile)) {
                     WriteInfo();
-                    return;
+                    return 1;
                 }
                 string path = Path.GetFullPath(inputFile);
                 if(!File.Exists(path)) {
                     Console.WriteLine($"File '{path}' doesn't exist." + Environment.NewLine);
                     WriteInfo();
-                    return;
+                    return 1;
+                }
+                string skipExistingValue;
+                bool skipExisting = argDictionary.TryGetValue("/skipExisting", out skipExistingValue) && bool.Parse(skipExistingValue);
+                if(skipExisting && File.Exists(outputFile)) {
+                    Console.WriteLine($"File '{outputFile}' already exists; skipping.");
+                    return 0;
                 }
                 ConfigureTracer();
 
-                ConverterBase converter = CreateConverter(Path.GetExtension(path), argDictionary, outputFile);
+                ConverterBase converter = CreateConverter(Path.GetExtension(path), argDictionary, outputFile, skipExisting);
                 ConversionResult conversionResult = converter.Convert(path);
-                conversionResult.TargetReport.SaveLayoutToXml(outputFile);
+                SaveReport(conversionResult.TargetReport, outputFile, skipExisting);
+                return 0;
             } catch(Exception ex) {
                 Console.WriteLine(ex.GetBaseException().Message + Environment.NewLine);
                 Console.WriteLine();
@@ -33,6 +45,7 @@ namespace DevExpress.XtraReports.Import {
                     Console.WriteLine();
                 }
                 WriteInfo();
+                return 1;
             }
         }
         static void WriteInfo() {
@@ -57,12 +70,13 @@ namespace DevExpress.XtraReports.Import {
                     "              /ssrs:UnrecognizedFunctionBehavior=Ignore",
                     "",
                     "              path2 Specifies the output file's location.\r\n",
+                    "              /skipExisting:true Preserves existing output and subreport files.",
                     @"For more information, see https://github.com/DevExpress/Reporting.Import"
                 };
             foreach(string s in infos)
                 Console.WriteLine(s);
         }
-        static ConverterBase CreateConverter(string extension, Dictionary<string, string> argDictionary, string outputPath) {
+        static ConverterBase CreateConverter(string extension, Dictionary<string, string> argDictionary, string outputPath, bool skipExisting) {
 
             Func<string, bool> ExtensionEquals = (extensionCompare)
                 => string.Equals(extension, extensionCompare, StringComparison.InvariantCultureIgnoreCase);
@@ -97,7 +111,7 @@ namespace DevExpress.XtraReports.Import {
                         : UnrecognizedFunctionBehavior.InsertWarning;
                 }
                 var crystalConverter = new CrystalConverter();
-                crystalConverter.SubreportGenerated += (_, e) => Converter_SubreportGenerated(outputPath, e);
+                crystalConverter.SubreportGenerated += (_, e) => Converter_SubreportGenerated(outputPath, e, skipExisting);
                 return crystalConverter;
             }
 #endif
@@ -154,12 +168,38 @@ namespace DevExpress.XtraReports.Import {
             var listener = new System.Diagnostics.ConsoleTraceListener();
             traceSource.Listeners.Add(listener);
         }
-        static void Converter_SubreportGenerated(string outputFile, CrystalConverterSubreportGeneratedEventArgs e) {
+        static void Converter_SubreportGenerated(string outputFile, CrystalConverterSubreportGeneratedEventArgs e, bool skipExisting) {
             var subreportFile = Path.Combine(
                 Path.GetDirectoryName(outputFile),
                 Path.GetFileNameWithoutExtension(outputFile) + "_" + EscapeFileName(e.OriginalSubreportName) + Path.GetExtension(outputFile));
-            e.SubReport.SaveLayoutToXml(subreportFile);
+            SaveReport(e.SubReport, subreportFile, skipExisting);
             e.SubreportControl.ReportSourceUrl = subreportFile;
+        }
+        static void SaveReport(XtraReport report, string outputFile, bool skipExisting) {
+            if(!skipExisting) {
+                report.SaveLayoutToXml(outputFile);
+                return;
+            }
+            if(File.Exists(outputFile))
+                return;
+            string directory = Path.GetDirectoryName(Path.GetFullPath(outputFile));
+            string tempFile = Path.Combine(directory, Path.GetRandomFileName());
+            bool tempCreated = false;
+            try {
+                using(var stream = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                    tempCreated = true;
+                    report.SaveLayoutToXml(stream);
+                }
+                try {
+                    File.Move(tempFile, outputFile);
+                } catch(IOException) {
+                    if(!File.Exists(outputFile))
+                        throw;
+                }
+            } finally {
+                if(tempCreated && File.Exists(tempFile))
+                    File.Delete(tempFile);
+            }
         }
         static string EscapeFileName(string originalSubreportName) {
             foreach(char invalidChar in Path.GetInvalidFileNameChars())

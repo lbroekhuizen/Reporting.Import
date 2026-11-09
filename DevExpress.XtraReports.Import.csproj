@@ -28,7 +28,7 @@
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <BaseAddress>285212672</BaseAddress>
     <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
-    <DefineConstants>TRACE;Crystal;Active;Access</DefineConstants>
+    <DefineConstants>TRACE;Crystal</DefineConstants>
     <DebugSymbols>false</DebugSymbols>
     <FileAlignment>4096</FileAlignment>
     <Optimize>true</Optimize>
@@ -36,7 +36,7 @@
     <WarningLevel>4</WarningLevel>
     <DebugType>none</DebugType>
     <ErrorReport>prompt</ErrorReport>
-    <Prefer32Bit>true</Prefer32Bit>
+    <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug_Crystal|AnyCPU'">
     <DebugSymbols>true</DebugSymbols>
@@ -71,104 +71,130 @@
     <Prefer32Bit>true</Prefer32Bit>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="CrystalDecisions.CrystalReports.Engine">
+    <Reference Include="CrystalDecisions.CrystalReports.Engine, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.CrystalReports.Engine.dll</HintPath>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
     </Reference>
-    <Reference Include="CrystalDecisions.ReportAppServer.ReportDefModel">
+    <Reference Include="CrystalDecisions.ReportAppServer.CommonObjectModel, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304, processorArchitecture=AMD64">
       <SpecificVersion>False</SpecificVersion>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.ReportAppServer.CommonObjectModel.dll</HintPath>
     </Reference>
-    <Reference Include="CrystalDecisions.ReportAppServer.DataDefModel">
+    <Reference Include="CrystalDecisions.ReportAppServer.DataDefModel, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304, processorArchitecture=AMD64">
       <SpecificVersion>False</SpecificVersion>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.ReportAppServer.DataDefModel.dll</HintPath>
     </Reference>
-    <Reference Include="CrystalDecisions.ReportAppServer.CommonObjectModel">
+    <Reference Include="CrystalDecisions.ReportAppServer.ReportDefModel, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304, processorArchitecture=AMD64">
       <SpecificVersion>False</SpecificVersion>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.ReportAppServer.ReportDefModel.dll</HintPath>
     </Reference>
-    <Reference Include="CrystalDecisions.ReportSource">
+    <Reference Include="CrystalDecisions.Shared, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.Shared.dll</HintPath>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
     </Reference>
-    <Reference Include="CrystalDecisions.Shared">
+    <Reference Include="DevExpress.Charts.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Charts.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Drawing.v26.1">
+    <Reference Include="DevExpress.CodeParser.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.CodeParser.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Pdf.v26.1.Core">
+    <Reference Include="DevExpress.Data.Desktop.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Data.Desktop.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.RichEdit.v26.1.Export">
+    <Reference Include="DevExpress.Data.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Data.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Printing.v26.1.Core">
+    <Reference Include="DevExpress.DataAccess.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.DataAccess.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Data.Desktop.v26.1">
+    <Reference Include="DevExpress.Drawing.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Drawing.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Utils.v26.1">
+    <Reference Include="DevExpress.Images.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Images.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Data.v26.1">
+    <Reference Include="DevExpress.Office.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Office.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraEditors.v26.1">
+    <Reference Include="DevExpress.Pdf.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Pdf.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraPrinting.v26.1">
+    <Reference Include="DevExpress.PivotGrid.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.PivotGrid.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Charts.v26.1.Core">
+    <Reference Include="DevExpress.Printing.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Printing.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraCharts.v26.1.Wizard">
+    <Reference Include="DevExpress.RichEdit.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.RichEdit.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraCharts.v26.1">
+    <Reference Include="DevExpress.RichEdit.v25.2.Export, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.RichEdit.v25.2.Export.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Office.v26.1.Core">
+    <Reference Include="DevExpress.Sparkline.v25.2.Core, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Sparkline.v25.2.Core.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.RichEdit.v26.1.Core">
+    <Reference Include="DevExpress.Utils.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Utils.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraReports.v26.1.Extensions">
+    <Reference Include="DevExpress.Utils.v25.2.UI, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Utils.v25.2.UI.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Images.v26.1">
+    <Reference Include="DevExpress.Xpo.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.Xpo.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraRichEdit.v26.1">
+    <Reference Include="DevExpress.XtraCharts.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraCharts.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.PivotGrid.v26.1.Core">
+    <Reference Include="DevExpress.XtraCharts.v25.2.Wizard, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraCharts.v25.2.Wizard.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraPivotGrid.v26.1">
+    <Reference Include="DevExpress.XtraEditors.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraEditors.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Sparkline.v26.1.Core">
+    <Reference Include="DevExpress.XtraPivotGrid.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraPivotGrid.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.CodeParser.v26.1">
+    <Reference Include="DevExpress.XtraPrinting.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraPrinting.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.Utils.v26.1.UI">
+    <Reference Include="DevExpress.XtraReports.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraReports.v25.2.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.XtraReports.v26.1">
+    <Reference Include="DevExpress.XtraReports.v25.2.Extensions, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraReports.v25.2.Extensions.dll</HintPath>
     </Reference>
-    <Reference Include="DevExpress.DataAccess.v26.1">
+    <Reference Include="DevExpress.XtraRichEdit.v25.2, Version=25.2.4.0, Culture=neutral, PublicKeyToken=b88d1754d700e49a, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
-    </Reference>
-    <Reference Include="DevExpress.Xpo.v26.1">
-      <SpecificVersion>False</SpecificVersion>
-    </Reference>
-    <Reference Include="GrapeCity.ActiveReports.Document.v11">
-      <SpecificVersion>False</SpecificVersion>
-    </Reference>
-    <Reference Include="GrapeCity.ActiveReports.v11">
-      <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\trunk\DevExpress DLLs\DevExpress.XtraRichEdit.v25.2.dll</HintPath>
     </Reference>
     <Reference Include="System">
     </Reference>
@@ -255,6 +281,17 @@
     </PostBuildEvent>
   </PropertyGroup>
   <ItemGroup>
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Charts.v25.2.Core.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.CodeParser.v25.2.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Data.Desktop.v25.2.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Data.v25.2.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.DataAccess.v25.2.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Drawing.v25.2.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Images.v25.2.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Office.v25.2.Core.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Pdf.v25.2.Core.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.PivotGrid.v25.2.Core.dll" />
+    <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Printing.v25.2.Core.dll" />
     <Analyzer Include="C:\Program Files\DevExpress 26.1\Components\Offline Packages\devexpress.data\26.1.4\analyzers\dotnet\DevExpress.Generator.dll" Visible="false" Condition="Exists('C:\Program Files\DevExpress 26.1\Components\Offline Packages\devexpress.data\26.1.4\analyzers\dotnet\DevExpress.Generator.dll')" />
   </ItemGroup>
 </Project>

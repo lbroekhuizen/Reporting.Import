@@ -38,6 +38,21 @@ The following command converts an individual report:
 ReportsImport /in:c:\0\crystal\file.rpt /out:c:\0\converted\testreport.repx
 ```
 
+To convert Crystal Reports in a directory tree on Windows, first rebuild the
+project from this version, then run:
+
+```powershell
+.\Convert-Reports.ps1 -InputFolder "C:\Reports\Input" -OutputFolder "C:\Reports\Output"
+```
+
+The script preserves the directory structure, converts `.rpt` files to
+`.repx`, and skips output files that already exist. Input and output
+directories must not overlap. Symbolic links and junctions in the input are
+skipped, and neither directory path may contain them. Existing subreports are
+reused. By default, the script uses
+`bin\Debug\ReportsImport.exe`; use
+`-Converter "C:\path\to\ReportsImport.exe"` for a different build.
+
 # RDL/RDLC and Crystal Reports Conversion Specifics
 
 If an RDL/RDLC or Crystal Reports function cannot be converted, it is replaced with the **"NOT_SUPPORTED"** message, as in the following [expression](https://docs.devexpress.com/XtraReports/120091/detailed-guide-to-devexpress-reporting/use-expressions) example:
