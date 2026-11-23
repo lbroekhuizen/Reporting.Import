@@ -1,0 +1,290 @@
+{
+  "source": "trunk/Projecten/CarWise.DevReports/CarWise.DevReports/LayoutSettings.cs",
+  "mappings": [
+    {
+      "rpt": "Wleecon.rpt",
+      "repx": "CarWise.LeaseWise.Eind-Factuur.repx",
+      "sourceLine": 678
+    },
+    {
+      "rpt": "Wleeconv.rpt",
+      "repx": "CarWise.LeaseWise.Eind-Voorstel.repx",
+      "sourceLine": 687
+    },
+    {
+      "rpt": "Wleevoorl.rpt",
+      "repx": "CarWise.LeaseWise.EindVoorloper-Factuur.repx",
+      "sourceLine": 705
+    },
+    {
+      "rpt": "Wlebauto.rpt",
+      "repx": "CarWise.LeaseWise.BestellenAuto.repx",
+      "sourceLine": 722
+    },
+    {
+      "rpt": "Wlebauto-ingebruikname.rpt",
+      "repx": "CarWise.LeaseWise.Ingebruikname.repx",
+      "sourceLine": 731
+    },
+    {
+      "rpt": "Wvafvrau.rpt",
+      "repx": "CarWise.VerkoopAuto-Factuur.repx",
+      "sourceLine": 751
+    },
+    {
+      "rpt": "Wlefbrco.rpt",
+      "repx": "CarWise.BrandstofAfrekening-Factuur.repx",
+      "sourceLine": 769
+    },
+    {
+      "rpt": "Wlefbrco-bijlage.rpt",
+      "repx": "CarWise.BrandstofAfrekening-Bijlage.repx",
+      "sourceLine": 778
+    },
+    {
+      "rpt": "Wfifdienst.rpt",
+      "repx": "CarWise.AccountWise.Diensten-Factuur.repx",
+      "sourceLine": 800
+    },
+    {
+      "rpt": "Wfifdienst-bijlage.rpt",
+      "repx": "CarWise.AccountWise.Diensten-Bijlage.repx",
+      "sourceLine": 809
+    },
+    {
+      "rpt": "Wlefaanb.rpt",
+      "repx": "CarWise.LeaseWise.Aanbetaling-Factuur.repx",
+      "sourceLine": 829
+    },
+    {
+      "rpt": "wlefterm.rpt",
+      "repx": "CarWise.LeaseWise.Termijnen-Factuur.repx",
+      "sourceLine": 849
+    },
+    {
+      "rpt": "Wlefwaarborg.rpt",
+      "repx": "CarWise.LeaseWise.Factuur.Waarborg.repx",
+      "sourceLine": 867
+    },
+    {
+      "rpt": "WFiFRenteNota.rpt",
+      "repx": "CarWise.AccountWise.Rente-Factuur.repx",
+      "sourceLine": 887
+    },
+    {
+      "rpt": "Wvhfterm.rpt",
+      "repx": "CarWise.RentWise.Termijnen-Factuur.repx",
+      "sourceLine": 907
+    },
+    {
+      "rpt": "Wvhfterm-KM.rpt",
+      "repx": "CarWise.RentWise.Termijnen-Factuur-KM.repx",
+      "sourceLine": 916
+    },
+    {
+      "rpt": "Wleftran.rpt",
+      "repx": "CarWise.Transactie-Factuur.repx",
+      "sourceLine": 943
+    },
+    {
+      "rpt": "Wleftran-bijlage.rpt",
+      "repx": "CarWise.Transactie-Bijlage.repx",
+      "sourceLine": 952
+    },
+    {
+      "rpt": "Wvafvrlening.rpt",
+      "repx": "CarWise.VerkoopAutoFinanciering-Factuur.repx",
+      "sourceLine": 988
+    },
+    {
+      "rpt": "WLeFBrCoVoorschot.rpt",
+      "repx": "CarWise.BrandstofVoorschot-Factuur.repx",
+      "sourceLine": 1010
+    },
+    {
+      "rpt": "Wlegfkm.rpt",
+      "repx": "CarWise.LeaseWise.KmAfrekening-Factuur.repx",
+      "sourceLine": 1097
+    },
+    {
+      "rpt": "wlegfkm-km-leasing.rpt",
+      "repx": "CarWise.LeaseWise.KmLeasing-Factuur.repx",
+      "sourceLine": 1106
+    },
+    {
+      "rpt": "CarWise.AccountWise.Debiteur.Incassospecificatie.rpt",
+      "repx": "CarWise.AccountWise.Debiteur.Incassospecificatie.repx",
+      "sourceLine": 1140
+    },
+    {
+      "rpt": "Wleiauto-definitief.rpt",
+      "repx": "CarWise.LeaseWise.Leasecontract-Inzet-Definitief.repx",
+      "sourceLine": 1157
+    },
+    {
+      "rpt": "Wleiauto-voorloper.rpt",
+      "repx": "CarWise.LeaseWise.Leasecontract-Inzet-Voorloper.repx",
+      "sourceLine": 1166
+    },
+    {
+      "rpt": "Carwise.Management.Maatwerk.LeaseWise.rpt",
+      "repx": "CarWise.Management.Maatwerk.LeaseWise.repx",
+      "sourceLine": 1183
+    },
+    {
+      "rpt": "Carwise.Management.Maatwerk.RentWise.rpt",
+      "repx": "CarWise.Management.Maatwerk.RentWise.repx",
+      "sourceLine": 1192
+    },
+    {
+      "rpt": "CarWise.Management.VNA.Enquete.rpt",
+      "repx": "CarWise.Management.VNA.Enquete.repx",
+      "sourceLine": 1201
+    },
+    {
+      "rpt": "Wlemcon-Aanpassing.rpt",
+      "repx": "CarWise.LeaseWise.Leasecontract-Aanpassing.repx",
+      "sourceLine": 1219
+    },
+    {
+      "rpt": "Wlemcon-opdracht.rpt",
+      "repx": "CarWise.LeaseWise.LeaseContract-opdracht.repx",
+      "sourceLine": 1226
+    },
+    {
+      "rpt": "Wlemcon-contract.rpt",
+      "repx": "CarWise.LeaseWise.LeaseContract-contract.repx",
+      "sourceLine": 1235
+    },
+    {
+      "rpt": "Wlemcon-dossier.rpt",
+      "repx": "CarWise.LeaseWise.LeaseContract-dossier.repx",
+      "sourceLine": 1244
+    },
+    {
+      "rpt": "Wlemoff-gesloten.rpt",
+      "repx": "CarWise.LeaseWise.LeaseOfferte-gesloten.repx",
+      "sourceLine": 1275
+    },
+    {
+      "rpt": "Wlemoff-open.rpt",
+      "repx": "CarWise.LeaseWise.LeaseOfferte-open.repx",
+      "sourceLine": 1284
+    },
+    {
+      "rpt": "Wlemoff-bulk.rpt",
+      "repx": "CarWise.LeaseWise.LeaseOfferte-bulk.repx",
+      "sourceLine": 1293
+    },
+    {
+      "rpt": "WLeEConP.rpt",
+      "repx": "CarWise.LeaseWise.PreInname.repx",
+      "sourceLine": 1311
+    },
+    {
+      "rpt": "CarWise.AccountWise.Crediteur.Telebankingspecificatie.rpt",
+      "repx": "CarWise.AccountWise.Crediteur.Telebankingspecificatie.repx",
+      "sourceLine": 1328
+    },
+    {
+      "rpt": "CarWise.AccountWise.Debiteur.Telebankingspecificatie.rpt",
+      "repx": "CarWise.AccountWise.Debiteur.Telebankingspecificatie.repx",
+      "sourceLine": 1337
+    },
+    {
+      "rpt": "Wletcon.rpt",
+      "repx": "CarWise.LeaseWise.ContractAanpassing-Factuur.repx",
+      "sourceLine": 1355
+    },
+    {
+      "rpt": "wletcon-voorstel.rpt",
+      "repx": "CarWise.LeaseWise.ContractAanpassing-Voorstel.repx",
+      "sourceLine": 1364
+    },
+    {
+      "rpt": "Wletcon-DigitaalVoorstel.rpt",
+      "repx": "CarWise.LeaseWise.ContractAanpassing-DigitaalVoorstel.repx",
+      "sourceLine": 1373
+    },
+    {
+      "rpt": "wvhactiv-reservering.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Reservering.repx",
+      "sourceLine": 1390
+    },
+    {
+      "rpt": "Wvhactiv-DigitaalReservering.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Digitaal.Reservering.repx",
+      "sourceLine": 1399
+    },
+    {
+      "rpt": "wvhactiv-overeenkomst.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Overeenkomst.repx",
+      "sourceLine": 1408
+    },
+    {
+      "rpt": "Wvhactiv-DigitaalOvereenkomst.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Digitaal.Overeenkomst.repx",
+      "sourceLine": 1417
+    },
+    {
+      "rpt": "wvhactiv-factuur.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Factuur.repx",
+      "sourceLine": 1426
+    },
+    {
+      "rpt": "wvhactiv-afleveropdracht.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Afleveropdracht.repx",
+      "sourceLine": 1444
+    },
+    {
+      "rpt": "WvhactivDll-Verklaring.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-Ondernemersverklaring.repx",
+      "sourceLine": 1453
+    },
+    {
+      "rpt": "WvhactivDll-VerklaringKort.rpt",
+      "repx": "CarWise.RentWise.Verhuuractiviteiten-OndernemersverklaringKort.repx",
+      "sourceLine": 1462
+    },
+    {
+      "rpt": "CarWise.VerkoopVerklaring-terugkoop.rpt",
+      "repx": "CarWise.VerkoopVerklaring-terugkoop.repx",
+      "sourceLine": 1518
+    },
+    {
+      "rpt": "CarWise.VerkoopVerklaring-koopoptie.rpt",
+      "repx": "CarWise.VerkoopVerklaring-koopoptie.repx",
+      "sourceLine": 1527
+    },
+    {
+      "rpt": "CarWise.VerkoopVerklaring-verkoop.rpt",
+      "repx": "CarWise.VerkoopVerklaring-verkoop.repx",
+      "sourceLine": 1536
+    },
+    {
+      "rpt": "wvafverzamel.rpt",
+      "repx": "CarWise.Verzamel-Factuur.RentWise.repx",
+      "sourceLine": 1554
+    },
+    {
+      "rpt": "wvafverzamel-alles.rpt",
+      "repx": "CarWise.Verzamel-Factuur.Alles.repx",
+      "sourceLine": 1563
+    },
+    {
+      "rpt": "WVaFVerzamel-Alles-bijlage.rpt",
+      "repx": "CarWise.Verzamel-Factuur.Bijlage-Alles.repx",
+      "sourceLine": 1572
+    },
+    {
+      "rpt": "wlencalc.rpt",
+      "repx": "CarWise.LeaseWise.Nacalculatie.repx",
+      "sourceLine": 1645
+    },
+    {
+      "rpt": "Wvambekeuring-detail.rpt",
+      "repx": "CarWise.Bekeuring.Detail.repx",
+      "sourceLine": 1699
+    }
+  ]
+}

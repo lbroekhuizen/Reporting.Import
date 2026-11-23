@@ -278,6 +278,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="app.config" />
+    <None Include="report-name-map.json" />
     <None Include="Import\CrystalFormula\FormulaGrammar.y">
       <Generator>Yacc</Generator>
     </None>
@@ -304,4 +305,19 @@
     <Analyzer Include="..\..\trunk\DevExpress DLLs\DevExpress.Printing.v25.2.Core.dll" />
     <Analyzer Include="C:\Program Files\DevExpress 26.1\Components\Offline Packages\devexpress.data\26.1.4\analyzers\dotnet\DevExpress.Generator.dll" Visible="false" Condition="Exists('C:\Program Files\DevExpress 26.1\Components\Offline Packages\devexpress.data\26.1.4\analyzers\dotnet\DevExpress.Generator.dll')" />
   </ItemGroup>
+  <Target Name="RefreshDeployPackage" AfterTargets="Build;Publish;PublishOnly" Condition="'$(Configuration)' == 'Release' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <DeployRoot>$(MSBuildProjectDirectory)\Deploy\</DeployRoot>
+    </PropertyGroup>
+    <MakeDir Directories="$(DeployRoot);$(DeployRoot)Reports\Input" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\Convert-Reports.ps1" DestinationFolder="$(DeployRoot)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\report-name-map.json" DestinationFolder="$(DeployRoot)" />
+    <RemoveDir Directories="$(DeployRoot)bin" />
+    <MakeDir Directories="$(DeployRoot)bin" />
+    <ItemGroup>
+      <DeployBinaryFiles Include="$(TargetDir)**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DeployBinaryFiles)" DestinationFiles="@(DeployBinaryFiles->'$(DeployRoot)bin\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Touch Files="$(DeployRoot)Reports\Input\.gitkeep" AlwaysCreate="true" />
+  </Target>
 </Project>

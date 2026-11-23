@@ -5,7 +5,9 @@ param(
     [Parameter(Position = 1)]
     [string]$OutputFolder,
 
-    [string]$Converter
+    [string]$Converter,
+
+    [string]$NameMap
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +19,16 @@ if (-not $PSBoundParameters.ContainsKey('OutputFolder')) {
     $OutputFolder = Join-Path $PSScriptRoot 'Reports\Output'
 }
 if (-not $PSBoundParameters.ContainsKey('Converter')) {
-    $Converter = Join-Path $PSScriptRoot 'bin\Debug\ReportsImport.exe'
+    $Converter = Join-Path $PSScriptRoot 'bin\Release\ReportsImport.exe'
+    if (-not (Test-Path -LiteralPath $Converter -PathType Leaf)) {
+        $Converter = Join-Path $PSScriptRoot 'bin\ReportsImport.exe'
+    }
+}
+if (-not $PSBoundParameters.ContainsKey('NameMap')) {
+    $NameMap = Join-Path $PSScriptRoot 'report-name-map.json'
+    if (-not (Test-Path -LiteralPath $NameMap -PathType Leaf)) {
+        $NameMap = Join-Path $PSScriptRoot 'Deploy\report-name-map.json'
+    }
 }
 
 function Assert-NoReparsePoints([string]$Path) {
@@ -32,6 +43,79 @@ function Assert-NoReparsePoints([string]$Path) {
         $parent = [IO.Directory]::GetParent($current)
         $current = if ($parent) { $parent.FullName } else { $null }
     }
+}
+
+function Assert-PlainReportFileName([string]$FileName, [string]$Extension) {
+    if ([string]::IsNullOrWhiteSpace($FileName)) {
+        throw "Invalid report filename in name map or input: $Extension."
+    }
+    $deviceName = $FileName.Split([char[]]@('.'))[0].TrimEnd([char[]]@(' ', '.'))
+    if ([IO.Path]::GetFileName($FileName) -cne $FileName -or
+        [IO.Path]::GetExtension($FileName) -ine $Extension -or
+        $FileName.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+        $FileName.EndsWith('.') -or $FileName.EndsWith(' ') -or $FileName.Length -gt 255 -or
+        $deviceName -match '^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9]|LPT[1-9])$') {
+        throw "Invalid report filename in name map or input: $Extension."
+    }
+}
+
+function Get-ReportNameMappings([string]$Path) {
+    $mapFile = Get-Item -LiteralPath $Path
+    if ($mapFile.PSIsContainer -or $mapFile.Extension -ine '.json' -or
+        ($mapFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'NameMap must refer to a regular JSON file.'
+    }
+    Assert-NoReparsePoints $mapFile.FullName
+    $document = Get-Content -LiteralPath $mapFile.FullName -Raw | ConvertFrom-Json
+    if ($null -eq $document -or $null -eq $document.mappings) {
+        throw 'NameMap must contain a mappings array.'
+    }
+
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $mappings = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($entry in @($document.mappings)) {
+        $rpt = [string]$entry.rpt
+        $repx = [string]$entry.repx
+        Assert-PlainReportFileName $rpt '.rpt'
+        Assert-PlainReportFileName $repx '.repx'
+        $rptStem = [IO.Path]::GetFileNameWithoutExtension($rpt)
+        if (-not $seen.Add($rptStem)) {
+            throw 'NameMap contains duplicate RPT names.'
+        }
+        $mappings.Add([pscustomobject]@{
+            RptStem = $rptStem
+            RepxStem = [IO.Path]::GetFileNameWithoutExtension($repx)
+        })
+    }
+    if ($mappings.Count -eq 0) {
+        throw 'NameMap contains no report mappings.'
+    }
+    return $mappings | Sort-Object { $_.RptStem.Length } -Descending
+}
+
+function Get-ReportOutputName([string]$InputFileName, [object[]]$Mappings) {
+    Assert-PlainReportFileName $InputFileName '.rpt'
+    $inputStem = [IO.Path]::GetFileNameWithoutExtension($InputFileName)
+    $prefix = ''
+    $matchStem = $inputStem
+    if ($matchStem.StartsWith('(', [StringComparison]::Ordinal)) {
+        $prefix = '('
+        $matchStem = $matchStem.Substring(1)
+    }
+
+    foreach ($mapping in $Mappings) {
+        if (-not $matchStem.StartsWith($mapping.RptStem, [StringComparison]::OrdinalIgnoreCase)) {
+            continue
+        }
+        $suffix = $matchStem.Substring($mapping.RptStem.Length)
+        if ($suffix.Length -gt 0 -and [char]::IsLetterOrDigit($suffix[0])) {
+            continue
+        }
+        $outputName = $prefix + $mapping.RepxStem + $suffix + '.repx'
+        Assert-PlainReportFileName $outputName '.repx'
+        return $outputName
+    }
+    return [IO.Path]::ChangeExtension($InputFileName, '.repx')
 }
 
 function Write-ReportMessage([IO.StreamWriter]$Log, [string]$Message, [string]$Report = 'batch') {
@@ -65,6 +149,7 @@ try {
     if ($capabilities -notcontains 'conversion-status-v1') {
         throw 'Converter does not report conversion issues reliably. Rebuild the project and try again.'
     }
+    $reportNameMappings = @(Get-ReportNameMappings $NameMap)
 
     $inputPath = $inputDirectory.FullName.TrimEnd('\')
     $outputPath = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFolder)).TrimEnd('\')
@@ -113,13 +198,20 @@ try {
         $current = $pending.Pop()
         $relative = $current.Substring($inputPath.Length).TrimStart('\')
         $destination = if ($relative) { Join-Path $outputPath $relative } else { $outputPath }
-
-        if (-not (Test-Path -LiteralPath $destination)) {
-            New-Item -ItemType Directory -Path $destination | Out-Null
+        $destinationFull = [IO.Path]::GetFullPath($destination)
+        $outputRootFull = [IO.Path]::GetFullPath($outputPath)
+        $outputRootPrefix = $outputRootFull.TrimEnd('\') + '\'
+        if (-not [string]::Equals($destinationFull.TrimEnd('\'), $outputRootFull.TrimEnd('\'), $comparison) -and
+            -not $destinationFull.StartsWith($outputRootPrefix, $comparison)) {
+            throw 'Output directory escaped OutputFolder.'
         }
-        $destinationDirectory = Get-Item -LiteralPath $destination
+
+        if (-not (Test-Path -LiteralPath $destinationFull)) {
+            New-Item -ItemType Directory -Path $destinationFull | Out-Null
+        }
+        $destinationDirectory = Get-Item -LiteralPath $destinationFull
         if (-not $destinationDirectory.PSIsContainer -or ($destinationDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "Output directory is not a regular directory: $destination"
+            throw "Output directory is not a regular directory: $destinationFull"
         }
 
         foreach ($item in Get-ChildItem -LiteralPath $current -Force) {
@@ -135,23 +227,30 @@ try {
                 continue
             }
 
-            $outputFile = Join-Path $destination ([IO.Path]::ChangeExtension($item.Name, '.repx'))
+            $outputName = Get-ReportOutputName $item.Name $reportNameMappings
+            $outputFile = [IO.Path]::GetFullPath((Join-Path $destinationFull $outputName))
+            if (-not [string]::Equals([IO.Path]::GetDirectoryName($outputFile), $destinationFull, $comparison)) {
+                throw 'Output filename escaped its destination directory.'
+            }
             $reportName = $item.FullName.Substring($inputPath.Length).TrimStart('\')
+            $reportDirectory = [IO.Path]::GetDirectoryName($reportName)
+            $outputReportName = if ($reportDirectory) { Join-Path $reportDirectory $outputName } else { $outputName }
+            $reportContext = "RPT: $reportName | REPX: $outputReportName"
             try {
                 if (Test-Path -LiteralPath $outputFile) {
-                    Write-ReportMessage $logWriter "Skipping existing file: $outputFile" $reportName
+                    Write-ReportMessage $logWriter "Skipping existing file: $outputFile" $reportContext
                     $skipped++
                     continue
                 }
 
-                Write-ReportMessage $logWriter "Converting: $($item.FullName)" $reportName
+                Write-ReportMessage $logWriter "Converting: $($item.FullName)" $reportContext
                 Push-Location -LiteralPath $converterFile.DirectoryName
                 $previousErrorActionPreference = $ErrorActionPreference
                 try {
                     $ErrorActionPreference = 'Continue'
                     $PSNativeCommandUseErrorActionPreference = $false
                     & $converterFile.FullName "/in:$($item.FullName)" "/out:$outputFile" '/skipExisting:true' 2>&1 |
-                        ForEach-Object { Write-ReportMessage $logWriter $_.ToString() $reportName }
+                        ForEach-Object { Write-ReportMessage $logWriter $_.ToString() $reportContext }
                     $exitCode = $LASTEXITCODE
                 } finally {
                     $ErrorActionPreference = $previousErrorActionPreference
@@ -159,20 +258,20 @@ try {
                 }
                 $hasIssues = $exitCode -eq 2 -and $capabilities -contains 'conversion-status-v1'
                 if (($exitCode -ne 0 -and -not $hasIssues) -or -not (Test-Path -LiteralPath $outputFile -PathType Leaf)) {
-                    Write-ReportMessage $logWriter "Conversion failed: $($item.FullName) (exit code: $exitCode)" $reportName
+                    Write-ReportMessage $logWriter "Conversion failed: $($item.FullName) (exit code: $exitCode)" $reportContext
                     $failed++
                     continue
                 }
                 if ($hasIssues) {
-                    Write-ReportMessage $logWriter "Converted with issues (layout written; review required): $outputFile" $reportName
+                    Write-ReportMessage $logWriter "Converted with issues (layout written; review required): $outputFile" $reportContext
                     $withIssues++
                 } else {
-                    Write-ReportMessage $logWriter "Converted without reported issues: $outputFile" $reportName
+                    Write-ReportMessage $logWriter "Converted without reported issues: $outputFile" $reportContext
                 }
                 $converted++
             } catch {
                 $message = "Conversion or logging failed: $($item.FullName): $($_.Exception.Message)"
-                Write-ReportMessage $logWriter $message $reportName
+                Write-ReportMessage $logWriter $message $reportContext
                 $failed++
             }
         }
