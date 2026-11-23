@@ -12,8 +12,9 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
         readonly Dictionary<string, string> map;
         readonly string dataMember;
         readonly Dictionary<string, Parameter> parametersByOriginalNames;
+        readonly string originalFormulaName;
 
-        public FormulaConverter(CalculatedField currentCalculatedField, List<OperandProperty> formulae, Func<string, CalculatedField> getCalculatedField, Dictionary<string, string> map, Dictionary<string, Parameter> parametersByOriginalNames) {
+        public FormulaConverter(CalculatedField currentCalculatedField, List<OperandProperty> formulae, Func<string, CalculatedField> getCalculatedField, Dictionary<string, string> map, Dictionary<string, Parameter> parametersByOriginalNames, string originalFormulaName = null) {
             this.currentCalculatedField = currentCalculatedField;
             this.formulae = formulae;
             this.getCalculatedField = getCalculatedField;
@@ -21,6 +22,7 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
             if(!string.IsNullOrEmpty(currentCalculatedField.DataMember))
                 dataMember = currentCalculatedField.DataMember + ".";
             this.parametersByOriginalNames = parametersByOriginalNames;
+            this.originalFormulaName = originalFormulaName ?? currentCalculatedField.Name;
         }
         protected override CriteriaOperator Visit(OperandProperty theOperand) {
             if(formulae.Contains(theOperand)) {
@@ -32,6 +34,8 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
             string mapPropertyName;
             if(map.TryGetValue(theOperand.PropertyName, out mapPropertyName))
                 return new OperandProperty(CleanDataMember(mapPropertyName));
+            if(!string.IsNullOrEmpty(theOperand.PropertyName) && theOperand.PropertyName.IndexOf('.') >= 0)
+                return new OperandValue(null);
             return base.Visit(theOperand);
         }
         protected override CriteriaOperator Visit(OperandValue theOperand) {
@@ -41,7 +45,7 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                 if(parametersByOriginalNames.TryGetValue(operandParameter.ParameterName, out parameter))
                     return new OperandParameter(parameter.Name);
                 else
-                    throw new InvalidOperationException(string.Format(Messages.Warning_CalculatedField_ParameterNotFound_Format, currentCalculatedField.Name, operandParameter.ParameterName));
+                    throw new InvalidOperationException(string.Format(Messages.Warning_CalculatedField_ParameterNotFound_Format, operandParameter.ParameterName, originalFormulaName));
             }
             return base.Visit(theOperand);
         }

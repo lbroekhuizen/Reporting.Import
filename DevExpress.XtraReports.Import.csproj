@@ -71,6 +71,14 @@
     <Prefer32Bit>true</Prefer32Bit>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="CrystalDecisions.ReportAppServer.ClientDoc, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304">
+      <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.ReportAppServer.ClientDoc.dll</HintPath>
+    </Reference>
+    <Reference Include="CrystalDecisions.ReportAppServer.Controllers, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304">
+      <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.ReportAppServer.Controllers.dll</HintPath>
+    </Reference>
     <Reference Include="CrystalDecisions.CrystalReports.Engine, Version=13.0.4000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
       <HintPath>..\..\..\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\win64_x64\dotnet\CrystalDecisions.CrystalReports.Engine.dll</HintPath>
@@ -221,6 +229,7 @@
     <Compile Include="Import\ActiveReportsConverter.AssemblyResolve.cs" />
     <Compile Include="Import\ActiveReportsConverter.cs" />
     <Compile Include="Import\CrystalConverter.cs" />
+    <Compile Include="Import\CrystalEmbeddedText.cs" />
     <Compile Include="Import\CrystalConverterSubreportGeneratedEventArgs.cs" />
     <Compile Include="Import\CrystalFormula\Formula.cs" />
     <Compile Include="Import\CrystalFormula\FormulaCalculationDirective.cs" />
@@ -232,6 +241,7 @@
     </Compile>
     <Compile Include="Import\CrystalFormula\FormulaLexer.cs" />
     <Compile Include="Import\CrystalFormula\FormulaParser.cs" />
+    <Compile Include="Import\CrystalFormula\FormulaVariables.cs" />
     <Compile Include="Import\CrystalFormula\FormulaParserException.cs" />
     <Compile Include="Import\CrystalFormula\Messages.cs" />
     <Compile Include="Import\DataSetBasedExternalConverterBase.cs" />

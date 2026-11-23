@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using DevExpress.XtraReports.Parameters;
 using DevExpress.XtraReports.UI;
 
 namespace DevExpress.XtraReports.Import {
@@ -10,6 +13,7 @@ namespace DevExpress.XtraReports.Import {
             try {
                 if(args.Length == 1 && args[0] == "--supports-skip-existing") {
                     Console.WriteLine("skip-existing-v1");
+                    Console.WriteLine("conversion-status-v1");
                     return 0;
                 }
                 Dictionary<string, string> argDictionary = CreateArgDictionary(args);
@@ -31,12 +35,15 @@ namespace DevExpress.XtraReports.Import {
                     Console.WriteLine($"File '{outputFile}' already exists; skipping.");
                     return 0;
                 }
-                ConfigureTracer();
+                ConversionTraceListener diagnostics = ConfigureTracer(Path.GetFileName(path));
 
                 ConverterBase converter = CreateConverter(Path.GetExtension(path), argDictionary, outputFile, skipExisting);
                 ConversionResult conversionResult = converter.Convert(path);
                 SaveReport(conversionResult.TargetReport, outputFile, skipExisting);
-                return 0;
+                bool hasIssues = diagnostics.Errors > 0 || diagnostics.Warnings > 0;
+                Console.WriteLine("Layout written; status: {0}; errors: {1}; warnings: {2}.",
+                    hasIssues ? "with issues" : "no reported issues", diagnostics.Errors, diagnostics.Warnings);
+                return hasIssues ? 2 : 0;
             } catch(Exception ex) {
                 Console.WriteLine(ex.GetBaseException().Message + Environment.NewLine);
                 Console.WriteLine();
@@ -111,7 +118,8 @@ namespace DevExpress.XtraReports.Import {
                         : UnrecognizedFunctionBehavior.InsertWarning;
                 }
                 var crystalConverter = new CrystalConverter();
-                crystalConverter.SubreportGenerated += (_, e) => Converter_SubreportGenerated(outputPath, e, skipExisting);
+                var subreportFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+                crystalConverter.SubreportGenerated += (_, e) => Converter_SubreportGenerated(outputPath, e, skipExisting, subreportFiles);
                 return crystalConverter;
             }
 #endif
@@ -163,25 +171,83 @@ namespace DevExpress.XtraReports.Import {
                 .ToDictionary(x => x[0], x => x.Length == 2 ? x[1] : null, StringComparer.OrdinalIgnoreCase);
             return subArgDictionary;
         }
-        static void ConfigureTracer() {
-            var traceSource = XtraPrinting.Tracer.GetSource("DXperience.Reporting", System.Diagnostics.SourceLevels.Error | System.Diagnostics.SourceLevels.Warning);
-            var listener = new System.Diagnostics.ConsoleTraceListener();
-            traceSource.Listeners.Add(listener);
+        sealed class ConversionTraceListener : ConsoleTraceListener {
+            readonly string reportName;
+            public int Errors { get; private set; }
+            public int Warnings { get; private set; }
+
+            public ConversionTraceListener(string reportName) {
+                this.reportName = reportName;
+            }
+
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string message) {
+                if(eventType == TraceEventType.Error || eventType == TraceEventType.Critical)
+                    Errors++;
+                if(eventType == TraceEventType.Warning)
+                    Warnings++;
+                string context = reportName;
+#if Crystal
+                context = CrystalConverter.CurrentReportContext ?? context;
+#endif
+                context = context.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\u2028", "\\u2028").Replace("\u2029", "\\u2029")
+                    .Replace("[", "\\[").Replace("]", "\\]");
+                context = string.Concat(context.Select(c => char.IsControl(c) ? "\\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture) : c.ToString()));
+                bool first = true;
+                foreach(string line in (message ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Replace('\u0085', '\n').Replace('\u2028', '\n').Replace('\u2029', '\n').Split('\n')) {
+                    WriteLine(first
+                        ? string.Format(CultureInfo.InvariantCulture, "[Report: {0}] {1} {2}: {3} : {4}", context, source, eventType, id, line)
+                        : string.Format(CultureInfo.InvariantCulture, "[Report: {0}] {1}", context, line));
+                    first = false;
+                }
+            }
+
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string format, params object[] args) {
+                TraceEvent(eventCache, source, eventType, id, args == null ? format : string.Format(CultureInfo.InvariantCulture, format, args));
+            }
+
+            public override void TraceData(TraceEventCache eventCache, string source, TraceEventType eventType, int id, object data) {
+                TraceEvent(eventCache, source, eventType, id, data?.ToString());
+            }
+
+            public override void TraceData(TraceEventCache eventCache, string source, TraceEventType eventType, int id, params object[] data) {
+                TraceEvent(eventCache, source, eventType, id, data == null ? null : string.Join(", ", data.Select(x => x?.ToString())));
+            }
         }
-        static void Converter_SubreportGenerated(string outputFile, CrystalConverterSubreportGeneratedEventArgs e, bool skipExisting) {
-            var subreportFile = Path.Combine(
-                Path.GetDirectoryName(outputFile),
-                Path.GetFileNameWithoutExtension(outputFile) + "_" + EscapeFileName(e.OriginalSubreportName) + Path.GetExtension(outputFile));
+
+        static ConversionTraceListener ConfigureTracer(string reportName) {
+            var traceSource = XtraPrinting.Tracer.GetSource("DXperience.Reporting", SourceLevels.Error | SourceLevels.Warning);
+            var listener = new ConversionTraceListener(reportName);
+            traceSource.Listeners.Add(listener);
+            return listener;
+        }
+        static void Converter_SubreportGenerated(string outputFile, CrystalConverterSubreportGeneratedEventArgs e, bool skipExisting, Dictionary<string, string> subreportFiles) {
+            string subreportFile = GetSubreportFileName(outputFile, e.OriginalSubreportName, subreportFiles);
             SaveReport(e.SubReport, subreportFile, skipExisting);
             e.SubreportControl.ReportSourceUrl = subreportFile;
         }
+        static string GetSubreportFileName(string outputFile, string originalName, Dictionary<string, string> subreportFiles) {
+            outputFile = Path.GetFullPath(outputFile);
+            string file;
+            if(subreportFiles.TryGetValue(originalName, out file))
+                return file;
+            string baseName = Path.GetFileNameWithoutExtension(outputFile) + "_" + EscapeFileName(originalName);
+            string directory = Path.GetDirectoryName(outputFile);
+            string extension = Path.GetExtension(outputFile);
+            file = Path.Combine(directory, baseName + extension);
+            int suffix = 2;
+            while(subreportFiles.Values.Contains(file, StringComparer.OrdinalIgnoreCase) || string.Equals(file, outputFile, StringComparison.OrdinalIgnoreCase))
+                file = Path.Combine(directory, baseName + "_" + suffix++ + extension);
+            subreportFiles.Add(originalName, file);
+            return file;
+        }
         static void SaveReport(XtraReport report, string outputFile, bool skipExisting) {
+            if(skipExisting && File.Exists(outputFile))
+                return;
+            AddCarWiseMetadata(report);
             if(!skipExisting) {
                 report.SaveLayoutToXml(outputFile);
                 return;
             }
-            if(File.Exists(outputFile))
-                return;
             string directory = Path.GetDirectoryName(Path.GetFullPath(outputFile));
             string tempFile = Path.Combine(directory, Path.GetRandomFileName());
             bool tempCreated = false;
@@ -200,6 +266,24 @@ namespace DevExpress.XtraReports.Import {
                 if(tempCreated && File.Exists(tempFile))
                     File.Delete(tempFile);
             }
+        }
+        static void AddCarWiseMetadata(XtraReport report) {
+            var menuInfo = report.Parameters.Cast<Parameter>()
+                .FirstOrDefault(x => string.Equals(x.Name, "MenuInfo", StringComparison.OrdinalIgnoreCase));
+            if(menuInfo == null) {
+                report.Parameters.Add(new Parameter {
+                    Name = "MenuInfo",
+                    Type = typeof(object),
+                    Visible = false
+                });
+            } else {
+                if(menuInfo.Name != "MenuInfo" || menuInfo.Type != typeof(object))
+                    throw new InvalidOperationException("The existing MenuInfo parameter must be named 'MenuInfo' and have type System.Object.");
+                menuInfo.Visible = false;
+            }
+            var references = report.ScriptReferences ?? new string[0];
+            if(!references.Any(x => string.Equals(Path.GetFileName(x), "CarWise.DevCommon.dll", StringComparison.OrdinalIgnoreCase)))
+                report.ScriptReferences = references.Concat(new[] { "CarWise.DevCommon.dll" }).ToArray();
         }
         static string EscapeFileName(string originalSubreportName) {
             foreach(char invalidChar in Path.GetInvalidFileNameChars())

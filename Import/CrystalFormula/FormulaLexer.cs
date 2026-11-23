@@ -13,6 +13,8 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
         public int Col { get; private set; }
         public int Position { get; private set; }
         public int CurrentTokenPosition { get; private set; }
+        internal const int AssignmentToken = 10000;
+        readonly bool allowAssignments;
         bool isAfterColumn = false;
         int currentLine = 0;
 		int currentCol = 0;
@@ -25,13 +27,16 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
 		object yyInput.value() {
 			return CurrentValue;
 		}
-		public FormulaLexer(TextReader inputReader) {
-            this.inputReader = inputReader;
+		public FormulaLexer(TextReader inputReader, bool allowAssignments = false) {
+            SourceText = inputReader.ReadToEnd();
+            this.inputReader = new StringReader(SourceText);
+            this.allowAssignments = allowAssignments;
             Line = -1;
             Col = -1;
             Position = 0;
             CurrentTokenPosition = -1;
 		}
+        internal string SourceText { get; private set; }
 		public bool Advance() {
 			SkipBlanks();
 			Line = currentLine;
@@ -56,6 +61,8 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                 case '&':
                 case '^':
                 case '%':
+                case '[':
+                case ']':
                     this.CurrentToken = nextChar;
                     this.CurrentValue = null;
                     break;
@@ -118,9 +125,13 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                 case ':':
                     if(PeekNextChar() == '=') {
                         ReadNextChar();
-                        this.CurrentToken = Token.yyErrorCode;
-                        this.CurrentValue = nextChar;
-                        YYError("Variable assignment is not supported.");
+                        if(allowAssignments)
+                            this.CurrentToken = AssignmentToken;
+                        else {
+                            this.CurrentToken = Token.yyErrorCode;
+                            this.CurrentValue = nextChar;
+                            YYError("Variable assignment is not supported.");
+                        }
                     } else {
                         this.CurrentToken = nextChar;
                         this.CurrentValue = null;
@@ -244,6 +255,8 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                 string doneName = DoneWithStringBuilder(name);
                 this.CurrentToken = isParameter ? Token.PARAM : isFormula ? Token.FORMULA: Token.COLUMN;
                 this.CurrentValue = doneName;
+                if(!isParameter && !isFormula && doneName.StartsWith("#", StringComparison.Ordinal))
+                    YYError("Crystal running-total field '{0}' is not supported.", doneName);
             }
         }
 		void DoString(char endChar) {

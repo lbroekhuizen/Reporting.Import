@@ -7,9 +7,11 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using CrystalDecisions.CrystalReports.Engine;
 using CrystalDecisions.ReportAppServer.CommonObjectModel;
 using CrystalDecisions.Shared;
@@ -31,6 +33,24 @@ using CrReport = CrystalDecisions.ReportAppServer.ReportDefModel;
 
 namespace DevExpress.XtraReports.Import {
     public class CrystalConverter : ExternalConverterBase {
+        static readonly Regex integerDateFormulaPattern = new Regex(
+            @"\A\s*(?:numberVar\s+(?<remainder>[a-z_]\w*)\s*:=\s*\{(?<column>[a-z_]\w*(?:\.[a-z_]\w*)+)\}" +
+            @"|\(\s*if\s*\{(?<condition>[a-z_]\w*(?:\.[a-z_]\w*)+)\}\s*=\s*0\s*then\s*" +
+            @"numberVar\s+(?<remainder>[a-z_]\w*)\s*:=\s*\{(?<column>[a-z_]\w*(?:\.[a-z_]\w*)+)\}\s*else\s*" +
+            @"numberVar\s+\k<remainder>\s*:=\s*\{(?<elseColumn>[a-z_]\w*(?:\.[a-z_]\w*)+)\}\s*\))\s*;" +
+            @"\s*numberVar\s+(?<year>[a-z_]\w*)\s*:=\s*Truncate\s*\(\s*\k<remainder>\s*/\s*10000\s*\)\s*;" +
+            @"\s*\k<remainder>\s*:=\s*Truncate\s*\(\s*\k<remainder>\s*-\s*\k<year>\s*\*\s*10000\s*\)\s*;" +
+            @"\s*numberVar\s+(?<month>[a-z_]\w*)\s*:=\s*Truncate\s*\(\s*\k<remainder>\s*/\s*100\s*\)\s*;" +
+            @"\s*numberVar\s+(?<day>[a-z_]\w*)\s*:=\s*Truncate\s*\(\s*\k<remainder>\s*-\s*\(\s*\k<month>\s*\*\s*100\s*\)\s*\)\s*;" +
+            @"\s*(?:if\s*\k<year>\s*=\s*0\s*then\s*date\s*\(\s*0\s*,\s*0\s*,\s*0\s*\)\s*else\s*" +
+            @"if\s*\(\s*\k<month>\s*>\s*12\s*or\s*\k<month>\s*<\s*1\s*\)\s*then\s*date\s*\(\s*0\s*,\s*0\s*,\s*0\s*\)\s*else\s*" +
+            @"if\s*\(\s*\k<day>\s*<\s*1\s*or\s*\k<day>\s*>\s*31\s*\)\s*then\s*date\s*\(\s*0\s*,\s*0\s*,\s*0\s*\)\s*else\s*)?" +
+            @"date\s*\(\s*\k<year>\s*,\s*\k<month>\s*,\s*\k<day>\s*\)\s*;?\s*\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        static readonly Regex safeColumnNamePattern = new Regex(
+            @"\A[a-zA-Z_][a-zA-Z0-9_.]*\z", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        static readonly Regex safeScriptNamePattern = new Regex(
+            @"\A[a-zA-Z_][a-zA-Z0-9_]*\z", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         #region inner types
         class CrystalConnectionInfoEqualityComparer : IEqualityComparer<ConnectionInfo> {
             public static readonly CrystalConnectionInfoEqualityComparer Instance = new CrystalConnectionInfoEqualityComparer();
@@ -280,8 +300,9 @@ namespace DevExpress.XtraReports.Import {
                         return FieldType.Int16;
                     case FieldValueType.Int32sField:
                     case FieldValueType.Int32uField:
-                    case FieldValueType.NumberField:
                         return FieldType.Int32;
+                    case FieldValueType.NumberField:
+                        return FieldType.Double;
                     case FieldValueType.Int8sField:
                     case FieldValueType.Int8uField:
                         return FieldType.Byte;
@@ -320,8 +341,9 @@ namespace DevExpress.XtraReports.Import {
                     case FieldValueType.Int32sField:
                         return typeof(int);
                     case FieldValueType.Int32uField:
-                    case FieldValueType.NumberField:
                         return typeof(uint);
+                    case FieldValueType.NumberField:
+                        return typeof(double);
                     case FieldValueType.Int8sField:
                         return typeof(sbyte);
                     case FieldValueType.Int8uField:
@@ -394,7 +416,10 @@ namespace DevExpress.XtraReports.Import {
             public static extern short OpenPrintJob(string name);
 
             [DllImport("crpe32.dll", EntryPoint = "PEGetNthObjectInSection")]
-            public static extern short GetNthObjectInSection(short reportId, short sectionCode, short elementIndex);
+            public static extern int GetNthObjectInSection(short reportId, short sectionCode, short elementIndex);
+
+            [DllImport("crpe32.dll", EntryPoint = "PEClosePrintJob")]
+            public static extern void ClosePrintJob(short reportId);
 
             [DllImport("crpe32.dll", CharSet = CharSet.Unicode, EntryPoint = "PEGetPictureObjectInfo")]
             public static extern bool GetPictureObjectInfo(short reportId, int pictureId, ref PictureObjectStruct info);
@@ -403,19 +428,25 @@ namespace DevExpress.XtraReports.Import {
         static class PrintHelper {
             public static byte[] GetPrintedBmp(string crystalReportFileName, CrReport.ISCRReportObject pictureObject, short indexOnSection) {
                 short reportId = Interop.OpenPrintJob(crystalReportFileName);
-                short nthObjectInSection = Interop.GetNthObjectInSection(reportId, (short)pictureObject.SectionCode, indexOnSection);
-                var pictureObjectStruct = new Interop.PictureObjectStruct {
-                    StructSize = (short)Marshal.SizeOf<Interop.PictureObjectStruct>()
-                };
-                Interop.GetPictureObjectInfo(reportId, nthObjectInSection, ref pictureObjectStruct);
-                if(pictureObjectStruct.Handle == IntPtr.Zero)
+                if(reportId == 0)
                     return null;
-
-                const int bmpHeaderSize = 14;
-                byte[] bmpArray = new byte[bmpHeaderSize + pictureObjectStruct.Length];
-                Marshal.Copy(pictureObjectStruct.Handle, bmpArray, bmpHeaderSize, pictureObjectStruct.Length);
-                PopulateBmpData(bmpArray, bmpHeaderSize);
-                return bmpArray;
+                try {
+                    int nthObjectInSection = Interop.GetNthObjectInSection(reportId, (short)pictureObject.SectionCode, indexOnSection);
+                    var pictureObjectStruct = new Interop.PictureObjectStruct {
+                        StructSize = (short)Marshal.SizeOf<Interop.PictureObjectStruct>()
+                    };
+                    if(!Interop.GetPictureObjectInfo(reportId, nthObjectInSection, ref pictureObjectStruct) ||
+                        pictureObjectStruct.Handle == IntPtr.Zero || pictureObjectStruct.Length < 40 ||
+                        pictureObjectStruct.Length > 64 * 1024 * 1024)
+                        return null;
+                    const int bmpHeaderSize = 14;
+                    byte[] bmpArray = new byte[bmpHeaderSize + pictureObjectStruct.Length];
+                    Marshal.Copy(pictureObjectStruct.Handle, bmpArray, bmpHeaderSize, pictureObjectStruct.Length);
+                    PopulateBmpData(bmpArray, bmpHeaderSize);
+                    return bmpArray;
+                } finally {
+                    Interop.ClosePrintJob(reportId);
+                }
             }
 
             static void PopulateBmpData(byte[] bmpData, int bmpHeaderSize) {
@@ -438,7 +469,7 @@ namespace DevExpress.XtraReports.Import {
         }
 
         internal static class ExpressionFactory {
-            public static string CreateExpression(string crystalFormula, Dictionary<string, string> columnsMap, Func<string, CalculatedField> getCalculatedFieldByFormula, string calculatedFieldName, string dataMember, out Formula formula) {
+            public static string CreateExpression(string crystalFormula, Dictionary<string, string> columnsMap, Func<string, CalculatedField> getCalculatedFieldByFormula, string calculatedFieldName, string dataMember, out Formula formula, Action stringVariablesRewritten = null, ICollection<string> sharedNumberVars = null) {
                 formula = null;
                 crystalFormula = crystalFormula?.Trim();
                 if(string.IsNullOrEmpty(crystalFormula))
@@ -446,7 +477,15 @@ namespace DevExpress.XtraReports.Import {
                 string result;
                 if(TryGetSimpleBindingPath(crystalFormula, columnsMap, getCalculatedFieldByFormula, calculatedFieldName, dataMember, out result))
                     return result;
-                formula = ParseFormula(crystalFormula, calculatedFieldName);
+                string rewritten = FormulaVariables.Rewrite(crystalFormula, sharedNumberVars);
+                if(rewritten != null) {
+                    List<string> columns = FormulaVariables.GetColumns(rewritten);
+                    if(columns == null)
+                        rewritten = null;
+                    else
+                        stringVariablesRewritten?.Invoke();
+                }
+                formula = ParseFormula(rewritten ?? crystalFormula, calculatedFieldName);
                 return string.Format("Iif(True, '{0}', '{1}')", FormulaParser.NotSupportedStub, crystalFormula.Replace("'", "''"));
             }
             static bool StringHasSingleChar(string value, char searchChar) {
@@ -483,8 +522,11 @@ namespace DevExpress.XtraReports.Import {
                 using(var reader = new StringReader(crystalFormula)) {
                     var lexer = new FormulaLexer(reader);
                     try {
-                        Formula formula = FormulaParser.Parse(
+                        var comparison = IsCaseInsensitiveDriveFormula(crystalFormula) ?
+                            StringMembershipComparison.CaseInsensitive : StringMembershipComparison.Unknown;
+                        Formula formula = FormulaParser.ParseWithStringMembershipComparison(
                             lexer,
+                            comparison,
                             CrystalConverter.UnrecognizedFunctionBehavior == UnrecognizedFunctionBehavior.Ignore,
                             x => Tracer.TraceWarning(NativeSR.TraceSource, string.Format(Messages.Warning_CalculatedField_UncategorizedFunction_Format, x, calculatedFieldName)));
                         return formula;
@@ -496,6 +538,11 @@ namespace DevExpress.XtraReports.Import {
                         return null;
                     }
                 }
+            }
+            static bool IsCaseInsensitiveDriveFormula(string text) {
+                return Regex.IsMatch(text,
+                    @"\A\s*If\s+' aut'\s+in\s+\{LeaseOfferteAuto\.cAutoOmschrijving\}\s+then\s+'Automaat'\s*else\s+'Handgeschakeld'\s*;?\s*\z",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
             }
             static string AugmentExceptionText(string calculatedFieldName, string exceptionMessage, string failedQuery, int failedLine, int failedCol, int failedPosition) {
                 string grammarCatchAllErrorMessage = "Parser error at calculated field '{0}' line {1}, character {2}: '{3}'" + Environment.NewLine + "{4}" + Environment.NewLine;
@@ -519,6 +566,13 @@ namespace DevExpress.XtraReports.Import {
         public static bool DefaultSelectFullTableSchema { get; set; } = false;
         public static string FilterString { get { return "Crystal Reports (*.rpt)|*.rpt"; } }
         static readonly char[] DotSeparator = { '.' };
+        [ThreadStatic]
+        static string currentReportContext;
+        internal static string CurrentReportContext { get { return currentReportContext; } }
+        bool convertNullFieldToDefault;
+        bool convertOtherNullsToDefault;
+        bool nullOptionsKnown;
+        bool warnedAboutStringNullDefaults;
 
         static CrystalConverter() {
             SubscribeAssemblyResolveEventStatic("CrystalDecisions.");
@@ -535,8 +589,18 @@ namespace DevExpress.XtraReports.Import {
         readonly Dictionary<string, Tuple<SqlDataSource, SqlQuery>> sqlQueriesByCrystalTableNames = new Dictionary<string, Tuple<SqlDataSource, SqlQuery>>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, Tuple<CalculatedField, Formula>> calculatedFieldsByFormulae = new Dictionary<string, Tuple<CalculatedField, Formula>>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> sqlSelectQueryColumnsByCrystalTableColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> formulaColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> sharedNumberVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<SqlQuery, object> crystalStoredProceduresByStoredProcQueries = new Dictionary<SqlQuery, object>(); // Value=CrData.ISCRProcedure; do not use types from CrystalDecisions.*.dll assemblies in the class fields
         readonly List<Action> onEnd = new List<Action>();
+        readonly Dictionary<string, string> dateGroupingFields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        sealed class SubreportLink {
+            public string MainReportFieldName;
+            public string LinkedParameterName;
+        }
+        readonly Dictionary<string, List<SubreportLink>> subreportLinks = new Dictionary<string, List<SubreportLink>>(StringComparer.Ordinal);
+        readonly Dictionary<string, FieldValueType> embeddedFieldTypes = new Dictionary<string, FieldValueType>(StringComparer.OrdinalIgnoreCase);
+        CultureInfo sourceCulture;
 
         ConversionResult Convert(ReportDocument crystalReport) {
             PerformConversion(() => ConvertInternalCore(crystalReport));
@@ -555,21 +619,46 @@ namespace DevExpress.XtraReports.Import {
         }
 
         void ConvertInternalCore(ReportDocument crystalReport) {
-            Tracer.TraceInformation(NativeSR.TraceSource, Messages.Information_Started);
+            string previousContext = currentReportContext;
+            string reportName = crystalReport.IsSubreport ? crystalReport.Name : Path.GetFileName(crystalReport.FilePath);
+            currentReportContext = previousContext == null ? reportName : previousContext + " > " + reportName;
             bool hasException = false;
             try {
+                Tracer.TraceInformation(NativeSR.TraceSource, Messages.Information_Started);
+                nullOptionsKnown = !crystalReport.IsSubreport;
+                if(nullOptionsKnown) {
+                    convertNullFieldToDefault = crystalReport.ReportOptions.ConvertNullFieldToDefault;
+                    convertOtherNullsToDefault = crystalReport.ReportOptions.ConvertOtherNullsToDefault;
+                }
+                warnedAboutStringNullDefaults = false;
                 bandsByOriginalNames.Clear();
                 parametersByOriginalNames.Clear();
                 sqlQueriesByCrystalTableNames.Clear();
                 calculatedFieldsByFormulae.Clear();
                 sqlSelectQueryColumnsByCrystalTableColumns.Clear();
+                formulaColumns.Clear();
+                sharedNumberVars.Clear();
+                dateGroupingFields.Clear();
+                subreportLinks.Clear();
+                embeddedFieldTypes.Clear();
                 crystalStoredProceduresByStoredProcQueries.Clear();
                 onEnd.Clear();
 
                 string filePath = !crystalReport.IsSubreport ? crystalReport.FilePath : string.Empty;
+                if(!crystalReport.IsSubreport) {
+                    sourceCulture = null;
+                    int locale = (int)crystalReport.ReportClientDocument.PreferredViewingLocaleID;
+                    if(locale != 1024 && locale != 2048) {
+                        try { sourceCulture = CultureInfo.GetCultureInfo(locale); } catch(CultureNotFoundException) { }
+                    }
+                }
                 TargetReport.ReportUnit = ReportUnit.HundredthsOfAnInch;
                 TargetReport.Name = crystalReport.Name;
 
+                CollectSharedNumberVars(crystalReport.DataDefinition.FormulaFields);
+                CollectFormulaColumns(crystalReport.DataDefinition.FormulaFields);
+                CollectLinkColumns(crystalReport);
+                CollectTextColumns(crystalReport);
                 GenerateDataSources(crystalReport.Database, filePath);
                 IEnumerable<ParameterFieldDefinition> crystalParameters = crystalReport.DataDefinition.ParameterFields.Cast<ParameterFieldDefinition>();
                 if(!crystalReport.IsSubreport) {
@@ -577,9 +666,12 @@ namespace DevExpress.XtraReports.Import {
                     crystalParameters = crystalParameters.Where(x => !subReportNames.Contains(x.ReportName)).ToList();
                 }
                 ConvertReportParameters(crystalParameters, crystalReport.Database.Tables);
+                AddApplicationParameters(crystalReport.DataDefinition.FormulaFields.Cast<FormulaFieldDefinition>().Select(x => x.Text));
                 AssignStoredProcedureParameters();
                 ConvertCalculatedFields(crystalReport.DataDefinition.FormulaFields);
                 PostConvertCalculatedFields();
+                if(crystalReport.IsSubreport)
+                    ConvertSubreportSelection(crystalReport.RecordSelectionFormula);
                 ConvertGroups(crystalReport);
                 if(!crystalReport.IsSubreport)
                     ConvertPageSettings(crystalReport.PrintOptions);
@@ -591,11 +683,16 @@ namespace DevExpress.XtraReports.Import {
                 } finally {
                     supportInit.EndInit();
                 }
-            } catch {
+            } catch(Exception ex) {
                 hasException = true;
+                Tracer.TraceError(NativeSR.TraceSource, "Report conversion failed: " + ex);
                 throw;
             } finally {
-                Tracer.TraceInformation(NativeSR.TraceSource, hasException ? Messages.Information_CompletedWithError : Messages.Information_Completed);
+                try {
+                    Tracer.TraceInformation(NativeSR.TraceSource, hasException ? Messages.Information_CompletedWithError : Messages.Information_Completed);
+                } finally {
+                    currentReportContext = previousContext;
+                }
             }
         }
 
@@ -645,7 +742,7 @@ namespace DevExpress.XtraReports.Import {
                 Name = NamingMapper.GenerateSafeName<SelectQuery>(singleCrystalTableOriginalName)
             };
             var selectQueryColumns = new Dictionary<string, Type>();
-            var selectQueryDisplayColumnNames = new HashSet<string>();
+            var selectQueryDisplayColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var selectQueryCrystalTableList = new List<Cr.Table>();
             foreach(Cr.Table crystalTable in crystalTables) {
                 var rasTable = GetRasObject<CrystalDecisions.ReportAppServer.DataDefModel.ISCRTable>(crystalTable);
@@ -686,12 +783,17 @@ namespace DevExpress.XtraReports.Import {
             table.Alias = crystalTable.Name;
             foreach(DatabaseFieldDefinition crystalTableColumn in crystalTable.Fields) {
                 if(columnsFilter?.Invoke(crystalTable, crystalTableColumn) == false
-                    || (columnsFilter == null && !SelectFullTableSchema.GetValueOrDefault(DefaultSelectFullTableSchema) && crystalTableColumn.UseCount == 0))
+                    || (columnsFilter == null && !SelectFullTableSchema.GetValueOrDefault(DefaultSelectFullTableSchema)
+                        && crystalTableColumn.UseCount == 0 && !formulaColumns.Contains(crystalTable.Name + "." + crystalTableColumn.Name)))
                     continue;
                 string dispayColumnName = crystalTableColumn.Name;
                 string crystalColumnAlias = null;
                 if(selectQueryDisplayColumnNames.Contains(dispayColumnName)) {
-                    crystalColumnAlias = crystalTableColumn.TableName + "_" + crystalTableColumn.Name;
+                    string baseAlias = crystalTableColumn.TableName + "_" + crystalTableColumn.Name;
+                    crystalColumnAlias = baseAlias;
+                    int suffix = 2;
+                    while(selectQueryDisplayColumnNames.Contains(crystalColumnAlias))
+                        crystalColumnAlias = baseAlias + suffix++;
                     dispayColumnName = crystalColumnAlias;
                 }
                 selectQuery.SelectColumn(table, crystalTableColumn.Name, crystalColumnAlias);
@@ -825,11 +927,219 @@ namespace DevExpress.XtraReports.Import {
                     FieldType = CrystalTypeConverter.ConvertToFieldType(crystalFormula.ValueType)
                 };
                 GenerateName(result, crystalFormula.Name);
-                Formula formula;
-                result.Expression = CreateExpression(crystalFormula.Text, result.Name, dataMember, out formula);
+                Formula formula = null;
+                if(!TryConvertIntegerDateFormula(crystalFormula.Text, result, dataMember))
+                    result.Expression = CreateExpression(crystalFormula.Text, crystalFormula.Name, dataMember, out formula);
                 calculatedFieldsByFormulae[crystalFormula.Name] = Tuple.Create(result, formula);
                 TargetReport.CalculatedFields.Add(result);
             }
+        }
+
+        static bool TryMatchIntegerDateFormula(string text, out Match match) {
+            match = null;
+            if(string.IsNullOrEmpty(text))
+                return false;
+            try {
+                match = integerDateFormulaPattern.Match(text);
+            } catch(RegexMatchTimeoutException) {
+                return false;
+            }
+            if(!match.Success)
+                return false;
+            var variables = new[] {
+                match.Groups["remainder"].Value, match.Groups["year"].Value,
+                match.Groups["month"].Value, match.Groups["day"].Value
+            };
+            return variables.Distinct(StringComparer.OrdinalIgnoreCase).Count() == variables.Length;
+        }
+
+        void CollectSharedNumberVars(FormulaFieldDefinitions crystalFormulae) {
+            var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach(FormulaFieldDefinition formula in crystalFormulae) {
+                foreach(string name in FormulaVariables.GetNumberVarNames(formula.Text)) {
+                    string owner;
+                    if(!owners.TryGetValue(name, out owner))
+                        owners.Add(name, formula.Name);
+                    else if(!string.Equals(owner, formula.Name, StringComparison.OrdinalIgnoreCase))
+                        sharedNumberVars.Add(name);
+                }
+            }
+        }
+
+        void CollectFormulaColumns(FormulaFieldDefinitions crystalFormulae) {
+            foreach(FormulaFieldDefinition formula in crystalFormulae) {
+                string rewritten = FormulaVariables.Rewrite(formula.Text, sharedNumberVars);
+                if(rewritten != null) {
+                    List<string> columns = FormulaVariables.GetColumns(rewritten);
+                    if(columns != null)
+                        foreach(string column in columns)
+                            formulaColumns.Add(column);
+                }
+                Match match;
+                if(CrystalTypeConverter.ConvertToFieldType(formula.ValueType) != FieldType.DateTime ||
+                    !TryMatchIntegerDateFormula(formula.Text, out match))
+                    continue;
+                formulaColumns.Add(match.Groups["column"].Value);
+                if(match.Groups["condition"].Success) {
+                    formulaColumns.Add(match.Groups["condition"].Value);
+                    formulaColumns.Add(match.Groups["elseColumn"].Value);
+                }
+            }
+        }
+
+        void CollectLinkColumns(ReportDocument report) {
+            if(report.IsSubreport) {
+                var columns = FormulaVariables.GetColumns(report.RecordSelectionFormula);
+                if(columns != null)
+                    foreach(string column in columns)
+                        formulaColumns.Add(column);
+                return;
+            }
+            var subreportNames = report.Subreports.Cast<ReportDocument>().Select(x => x.Name).ToList();
+            var controller = report.ReportClientDocument.SubreportController;
+            foreach(string subreportName in subreportNames) {
+                var links = new List<SubreportLink>();
+                foreach(CrReport.ISCRSubreportLink link in controller.GetSubreportLinks(subreportName)) {
+                    links.Add(new SubreportLink { MainReportFieldName = link.MainReportFieldName, LinkedParameterName = link.LinkedParameterName });
+                    string name;
+                    if(TryGetTextFieldName(link.MainReportFieldName, out name) && !name.StartsWith("@", StringComparison.Ordinal) &&
+                        !name.StartsWith("?", StringComparison.Ordinal))
+                        formulaColumns.Add(name);
+                }
+                subreportLinks[subreportName] = links;
+            }
+        }
+
+        void ConvertSubreportSelection(string selection) {
+            if(string.IsNullOrWhiteSpace(selection))
+                return;
+            Formula formula;
+            CreateExpression(selection, "(subreport record selection)", TargetReport.DataMember, out formula);
+            if(formula == null) {
+                TargetReport.FilterString = "False";
+                Tracer.TraceError(NativeSR.TraceSource, "Subreport selection could not be preserved; its output is suppressed rather than showing unrelated rows.");
+                return;
+            }
+            try {
+                var field = new CalculatedField { DataMember = TargetReport.DataMember, Name = "SubreportSelection" };
+                CriteriaOperator converted = formula.Statement.Accept(new FormulaConverter(field, formula.Formulae,
+                    GetCalculatedFieldByFormula, sqlSelectQueryColumnsByCrystalTableColumns, parametersByOriginalNames, "(subreport record selection)"));
+                string expression = converted.ToString();
+                if(expression.Contains(FormulaParser.NotSupportedStub)) {
+                    TargetReport.FilterString = "False";
+                    Tracer.TraceError(NativeSR.TraceSource, "Subreport record selection contains unsupported expressions; its output is suppressed rather than applying a partial filter.");
+                    return;
+                }
+                TargetReport.FilterString = expression;
+            } catch(Exception ex) {
+                TargetReport.FilterString = "False";
+                Tracer.TraceError(NativeSR.TraceSource, "Subreport record selection could not be preserved: " + ex.Message);
+            }
+        }
+
+        void CollectTextColumns(ReportDocument report) {
+            foreach(Cr.Table table in report.Database.Tables) {
+                foreach(DatabaseFieldDefinition field in table.Fields) {
+                    embeddedFieldTypes[table.Name + "." + field.Name] = field.ValueType;
+                }
+            }
+            foreach(FormulaFieldDefinition formula in report.DataDefinition.FormulaFields)
+                embeddedFieldTypes["@" + formula.Name] = formula.ValueType;
+            foreach(ReportObject reportObject in report.ReportDefinition.ReportObjects) {
+                var text = reportObject as TextObject;
+                if(text == null)
+                    continue;
+                foreach(string reference in CrystalEmbeddedText.GetFieldReferences(GetRasObject<CrReport.ISCRTextObject>(text))) {
+                    string name;
+                    if(TryGetTextFieldName(reference, out name) && embeddedFieldTypes.ContainsKey(name) && !name.StartsWith("@", StringComparison.Ordinal))
+                        formulaColumns.Add(name);
+                }
+            }
+        }
+
+        CrystalEmbeddedTextBinding ResolveEmbeddedBinding(string reference) {
+            string name;
+            if(!TryGetTextFieldName(reference, out name))
+                return new CrystalEmbeddedTextBinding { Reason = "special field '" + reference + "' requires distinct print/data/pagination context" };
+            Type type;
+            string expression;
+            string mergeName = null;
+            bool dateOnly = false;
+            if(name.StartsWith("?", StringComparison.Ordinal)) {
+                Parameter parameter;
+                if(!parametersByOriginalNames.TryGetValue(name.Substring(1), out parameter) || parameter.MultiValue)
+                    return new CrystalEmbeddedTextBinding { Reason = "parameter '" + name + "' is missing or multivalued" };
+                type = parameter.Type;
+                expression = new OperandParameter(parameter.Name).ToString();
+                mergeName = "?" + parameter.Name;
+            } else {
+                FieldValueType sourceType;
+                if(!embeddedFieldTypes.TryGetValue(name, out sourceType))
+                    return new CrystalEmbeddedTextBinding { Reason = "field '" + name + "' was not found" };
+                if(sourceType == FieldValueType.TimeField)
+                    return new CrystalEmbeddedTextBinding { Reason = "time-only embedded fields require explicit temporal formatting" };
+                string path = ResolveReportField(reference);
+                string prefix = TargetReport.DataMember + ".";
+                if(path == null || string.IsNullOrEmpty(TargetReport.DataMember) || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return new CrystalEmbeddedTextBinding { Reason = "field '" + name + "' has no binding in the report data member" };
+                mergeName = path.Substring(prefix.Length);
+                type = CrystalTypeConverter.ConvertToType(sourceType);
+                dateOnly = sourceType == FieldValueType.DateField;
+                expression = new OperandProperty(mergeName).ToString();
+            }
+            if(type != typeof(string))
+                mergeName = null;
+            return new CrystalEmbeddedTextBinding { Expression = expression, MailMergeName = mergeName, ValueType = type, IsDateOnly = dateOnly };
+        }
+
+        static bool TryGetTextFieldName(string text, out string name) {
+            name = null;
+            if(string.IsNullOrEmpty(text) || text.Length < 3 || text[0] != '{' || text[text.Length - 1] != '}')
+                return false;
+            name = text.Substring(1, text.Length - 2);
+            return name.Length > 0;
+        }
+
+        bool TryConvertIntegerDateFormula(string text, CalculatedField field, string dataMember) {
+            Match match;
+            if(field.FieldType != FieldType.DateTime || !TryMatchIntegerDateFormula(text, out match))
+                return false;
+            string column, condition = null, elseColumn = null;
+            if(!TryGetScriptColumn(match.Groups["column"].Value, dataMember, out column))
+                return false;
+            if(match.Groups["condition"].Success &&
+                (!TryGetScriptColumn(match.Groups["condition"].Value, dataMember, out condition) ||
+                 !TryGetScriptColumn(match.Groups["elseColumn"].Value, dataMember, out elseColumn)))
+                return false;
+            if(!safeScriptNamePattern.IsMatch(field.Name))
+                return false;
+            if(!string.IsNullOrEmpty(TargetReport.ScriptsSource) && TargetReport.ScriptLanguage != ScriptLanguage.CSharp)
+                return false;
+
+            string methodName = field.Name + "_GetValue";
+            if((TargetReport.ScriptsSource ?? string.Empty).Contains(methodName))
+                return false;
+            TargetReport.ScriptLanguage = ScriptLanguage.CSharp;
+            string readValue = condition == null
+                ? "    object value = e.GetColumnValue(\"" + column + "\");"
+                : "    object condition = e.GetColumnValue(\"" + condition + "\");" +
+                  Environment.NewLine + "    if (condition == null || condition == System.DBNull.Value) { e.Value = null; return; }" +
+                  Environment.NewLine + "    object value = e.GetColumnValue(System.Convert.ToInt32(condition) == 0 ? \"" + column + "\" : \"" + elseColumn + "\");";
+            field.Scripts.OnGetValue =
+                Environment.NewLine + "private void " + methodName + "(object sender, DevExpress.XtraReports.UI.GetValueEventArgs e) {" +
+                Environment.NewLine + readValue +
+                Environment.NewLine + "    if (value == null || value == System.DBNull.Value) { e.Value = null; return; }" +
+                Environment.NewLine + "    e.Value = CarWise.DevCommon.Functions.GetDateTimeFromInteger(e.Report.Parameters[\"MenuInfo\"].Value, System.Convert.ToInt32(value));" +
+                Environment.NewLine + "}" + Environment.NewLine;
+            return true;
+        }
+
+        bool TryGetScriptColumn(string crystalColumn, string dataMember, out string column) {
+            if(!sqlSelectQueryColumnsByCrystalTableColumns.TryGetValue(crystalColumn, out column))
+                return false;
+            if(!string.IsNullOrEmpty(dataMember) && column.StartsWith(dataMember + ".", StringComparison.Ordinal))
+                column = column.Substring(dataMember.Length + 1);
+            return !string.IsNullOrEmpty(column) && safeColumnNamePattern.IsMatch(column);
         }
 
         string CreateExpression(string crystalFormula, string currentName, string dataMember, out Formula formula) {
@@ -839,7 +1149,20 @@ namespace DevExpress.XtraReports.Import {
                     GetCalculatedFieldByFormula,
                     currentName,
                     dataMember,
-                    out formula);
+                    out formula,
+                    WarnAboutStringNullDefaults,
+                    sharedNumberVars);
+        }
+
+        void WarnAboutStringNullDefaults() {
+            if(!warnedAboutStringNullDefaults && (!nullOptionsKnown || !convertNullFieldToDefault || convertOtherNullsToDefault)) {
+                string options = nullOptionsKnown ? string.Format(
+                    "String-variable expressions preserve explicit null checks; implicit Crystal null defaults require review (ConvertNullFieldToDefault={0}, ConvertOtherNullsToDefault={1}).",
+                    convertNullFieldToDefault, convertOtherNullsToDefault)
+                    : "Crystal null-handling options are unavailable for this subreport; rewritten string-variable expressions preserve explicit null checks, but implicit defaults require review.";
+                Tracer.TraceWarning(NativeSR.TraceSource, options);
+                warnedAboutStringNullDefaults = true;
+            }
         }
 
         void GenerateName(CalculatedField calculatedField, string formulaName) {
@@ -864,6 +1187,37 @@ namespace DevExpress.XtraReports.Import {
             foreach(KeyValuePair<string, Parameter> pair in parametersByName) {
                 parametersByOriginalNames[pair.Key] = pair.Value;
                 TargetReport.Parameters.Add(pair.Value);
+            }
+        }
+
+        void AddApplicationParameters(IEnumerable<string> formulas) {
+            foreach(string text in formulas) {
+                if(string.IsNullOrEmpty(text))
+                    continue;
+                var lexer = new FormulaLexer(new StringReader(text), true);
+                try {
+                    while(lexer.Advance()) {
+                        if(lexer.CurrentToken != Token.PARAM)
+                            continue;
+                        string name = (string)lexer.CurrentValue;
+                        if(parametersByOriginalNames.ContainsKey(name))
+                            continue;
+                        string canonicalName = string.Equals(name, "Afleverpakket", StringComparison.OrdinalIgnoreCase) ? "Afleverpakket" :
+                            string.Equals(name, "Brandstof", StringComparison.OrdinalIgnoreCase) ? "Brandstof" : null;
+                        if(canonicalName == null)
+                            continue;
+                        var parameter = new Parameter {
+                            Name = canonicalName,
+                            Description = canonicalName + " (ex btw; ingevuld door de applicatie)",
+                            Type = typeof(double),
+                            Visible = false
+                        };
+                        parametersByOriginalNames.Add(canonicalName, parameter);
+                        TargetReport.Parameters.Add(parameter);
+                    }
+                } catch(FormulaParserException) {
+                    // Unsupported formula syntax is diagnosed during formula conversion.
+                }
             }
         }
 
@@ -913,7 +1267,8 @@ namespace DevExpress.XtraReports.Import {
                         formula.Formulae,
                         GetCalculatedFieldByFormula,
                         sqlSelectQueryColumnsByCrystalTableColumns,
-                        parametersByOriginalNames));
+                        parametersByOriginalNames,
+                        pair.Key));
                     calculatedField.Expression = convertedStatement.ToString();
                 } catch(Exception e) {
                     Tracer.TraceError(NativeSR.TraceSource, e);
@@ -932,6 +1287,7 @@ namespace DevExpress.XtraReports.Import {
             var filePath = !crystalReport.IsSubreport
                 ? crystalReport.FilePath
                 : string.Empty;
+            PrepareDateGrouping(crystalReport.DataDefinition.Groups);
             ConvertGroupHeaderBands(crystalReport.DataDefinition, GenerateGroupHeaderBands(crystalReport.ReportDefinition.Areas, filePath));
             ConvertGroupFooterBands(crystalReport.ReportDefinition.Areas, filePath);
         }
@@ -944,8 +1300,20 @@ namespace DevExpress.XtraReports.Import {
             for(int i = reportBands.Count - 1; i >= 0; i--) {
                 Cr.Group crystalGroup = groups[i];
                 string crystalConditionFieldName = crystalGroup.ConditionField.Name;
-                GroupField groupField = new GroupField(crystalConditionFieldName);
-                // todo: (DateTimeCondition)crystalGroup.GroupOptions.Condition
+                string groupedField;
+                var options = crystalGroup.GroupOptions as DateTimeGroupOptions;
+                if(options != null && dateGroupingFields.TryGetValue(GetDateGroupingKey(crystalGroup.ConditionField.FormulaName, options.DateTimeCondition.ToString()), out groupedField))
+                    groupedField = groupedField.Substring(TargetReport.DataMember.Length + 1);
+                else {
+                    groupedField = ResolveReportField(crystalGroup.ConditionField.FormulaName);
+                    if(groupedField != null && groupedField.StartsWith(TargetReport.DataMember + ".", StringComparison.OrdinalIgnoreCase))
+                        groupedField = groupedField.Substring(TargetReport.DataMember.Length + 1);
+                }
+                if(groupedField == null) {
+                    Tracer.TraceError(NativeSR.TraceSource, "Cannot resolve group field '" + crystalGroup.ConditionField.FormulaName + "'.");
+                    continue;
+                }
+                GroupField groupField = new GroupField(groupedField);
                 foreach(SortField field in dataDefinition.SortFields) {
                     if(field.Field.Name == crystalConditionFieldName) {
                         groupField.SortOrder = field.SortDirection == SortDirection.AscendingOrder
@@ -955,7 +1323,46 @@ namespace DevExpress.XtraReports.Import {
                     }
                 }
                 reportBands[i].GroupFields.Add(groupField);
+                reportBands[i].Level = reportBands.Count - i - 1;
                 TargetReport.Bands.Add(reportBands[i]);
+            }
+        }
+
+        static string GetDateGroupingKey(string field, string interval) {
+            return field.Trim() + "|" + interval.Trim().Trim('"', '\'');
+        }
+
+        string ResolveReportField(string crystalField) {
+            string name = crystalField.Trim().Trim('{', '}');
+            if(name.StartsWith("@", StringComparison.Ordinal)) {
+                var field = GetCalculatedFieldByFormula(name.Substring(1));
+                return field == null ? null : EmbeddedFieldsHelper.GetDataMember(field.DataMember, field.Name);
+            }
+            string mapped;
+            return sqlSelectQueryColumnsByCrystalTableColumns.TryGetValue(name, out mapped) ? mapped : null;
+        }
+
+        void PrepareDateGrouping(Groups groups) {
+            foreach(Cr.Group group in groups) {
+                var options = group.GroupOptions as DateTimeGroupOptions;
+                if(options == null)
+                    continue;
+                if(options.DateTimeCondition != DateTimeCondition.Daily) {
+                    Tracer.TraceWarning(NativeSR.TraceSource, "Date grouping interval '" + options.DateTimeCondition + "' requires manual conversion.");
+                    continue;
+                }
+                string source = ResolveReportField(group.ConditionField.FormulaName);
+                string prefix = TargetReport.DataMember + ".";
+                if(source == null || string.IsNullOrEmpty(TargetReport.DataMember) || !source.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var field = new CalculatedField {
+                    DataMember = TargetReport.DataMember,
+                    FieldType = FieldType.DateTime,
+                    Expression = new FunctionOperator(FunctionOperatorType.GetDate, new OperandProperty(source.Substring(prefix.Length))).ToString()
+                };
+                NamingMapper.GenerateAndAssignXRControlName(field, group.ConditionField.Name + "_Daily");
+                TargetReport.CalculatedFields.Add(field);
+                dateGroupingFields[GetDateGroupingKey(group.ConditionField.FormulaName, "Daily")] = EmbeddedFieldsHelper.GetDataMember(field.DataMember, field.Name);
             }
         }
 
@@ -974,6 +1381,8 @@ namespace DevExpress.XtraReports.Import {
                 .Where(x => CrystalTypeConverter.GetBandTypeByAreaSectionKind(x.Kind) == typeof(GroupFooterBand))
                 .Select(x => ConvertAreaSections(GetOrCreateBandByType<GroupFooterBand>(), x, crystalReportFileName))
                 .ToArray();
+            for(int i = 0; i < groupFooters.Length; i++)
+                groupFooters[i].Level = groupFooters.Length - i - 1;
             TargetReport.Bands.AddRange(groupFooters);
         }
 
@@ -1056,7 +1465,9 @@ namespace DevExpress.XtraReports.Import {
                         control = CreateXRControl<XRChart>(band, reportObject.Name);
                         break;
                     case ReportObjectKind.CrossTabObject:
-                        Tracer.TraceWarning(NativeSR.TraceSource, string.Format(Messages.Warning_CrossTab_NotSupported_Format, reportObject.Name));
+                        Tracer.TraceWarning(NativeSR.TraceSource, string.Format(
+                            "CrossTabObject '{0}' cannot be converted: the installed Crystal API exposes its style but not row/column definitions or summary fields; the grid is an unbound placeholder, not a converted cross-tab.",
+                            reportObject.Name));
                         control = CreateXRControl<XRPivotGrid>(band, reportObject.Name);
                         break;
                     default:
@@ -1164,14 +1575,10 @@ namespace DevExpress.XtraReports.Import {
                             case SpecialVarType.TotalPageCount:
                                 control = CreateXRControl<XRPageInfo>(band, fieldObject.Name, x => x.PageInfo = PageInfo.Total);
                                 break;
-                            case SpecialVarType.ModificationDate:
                             case SpecialVarType.PrintDate:
-                            case SpecialVarType.DataDate:
                                 control = CreateXRControl<XRPageInfo>(band, fieldObject.Name, x => x.PageInfo = PageInfo.DateTime);
                                 break;
-                            case SpecialVarType.DataTime:
                             case SpecialVarType.PrintTime:
-                            case SpecialVarType.ModificationTime:
                                 control = CreateXRControl<XRPageInfo>(band, fieldObject.Name, x => {
                                     x.PageInfo = PageInfo.DateTime;
                                     x.Format = "{0:t}";
@@ -1230,22 +1637,34 @@ namespace DevExpress.XtraReports.Import {
 
         XRPictureBox CreatePictureObject(Band band, PictureObject fieldObject, string crystalReportFileName, short indexOnSection) {
             XRPictureBox result = CreateXRControl<XRPictureBox>(band, fieldObject.Name);
+            result.Sizing = ImageSizeMode.StretchImage;
             var rasPicture = GetRasObject<CrReport.ISCRPictureObject>(fieldObject);
             byte[] bmpBytes = GetBmpBytes(rasPicture, crystalReportFileName, indexOnSection);
             if(bmpBytes != null) {
-                var stream = new MemoryStream(bmpBytes);
-                result.Image = new Bitmap(stream);
+                try {
+                    using(var stream = new MemoryStream(bmpBytes))
+                    using(var image = Image.FromStream(stream))
+                        result.Image = new Bitmap(image);
+                } catch(ArgumentException) {
+                    Tracer.TraceWarning(NativeSR.TraceSource, "PictureObject '" + fieldObject.Name + "' contains image data that cannot be decoded; no replacement was invented.");
+                }
             } else
                 Tracer.TraceWarning(NativeSR.TraceSource, string.Format(Messages.Warning_PictureContent_NotSupported_Format, fieldObject.Name));
+            if(rasPicture?.PictureFormat != null &&
+                (rasPicture.PictureFormat.LeftCropping != 0 || rasPicture.PictureFormat.TopCropping != 0 ||
+                 rasPicture.PictureFormat.RightCropping != 0 || rasPicture.PictureFormat.BottomCropping != 0))
+                Tracer.TraceWarning(NativeSR.TraceSource, "PictureObject '" + fieldObject.Name + "' uses cropping that requires manual verification.");
             return result;
         }
 
         static byte[] GetBmpBytes(CrReport.ISCRPictureObject crystalPicture, string crystalReportFileName, short indexOnSection) {
-            if(crystalPicture == null || string.IsNullOrEmpty(crystalReportFileName))
+            if(crystalPicture == null)
                 return null;
             ByteArray pictureData = crystalPicture.PictureData;
-            if(pictureData != null && pictureData.ByteArray != null)
+            if(pictureData != null && pictureData.ByteArray != null && pictureData.ByteArray.Length > 0)
                 return pictureData.ByteArray;
+            if(string.IsNullOrEmpty(crystalReportFileName))
+                return null;
             return PrintHelper.GetPrintedBmp(crystalReportFileName, crystalPicture, indexOnSection);
         }
 
@@ -1283,9 +1702,21 @@ namespace DevExpress.XtraReports.Import {
         XRLabel ConvertTextObject(Band band, TextObject textObject) {
             XRLabel control = CreateXRControl<XRLabel>(band, textObject.Name);
             control.Text = textObject.Text;
-            if(textObject.Text.Contains("{") && textObject.Text.Contains("}")) {
-                Tracer.TraceWarning(NativeSR.TraceSource, string.Format("Control '{0}' is untranslated. Please use the MailMerge feature here https://docs.devexpress.com/XtraReports/2433/detailed-guide-to-devexpress-reporting/use-report-controls/bind-report-controls-to-data/use-embedded-fields-mail-merge", control.Name));
+            var result = CrystalEmbeddedText.Build(GetRasObject<CrReport.ISCRTextObject>(textObject), textObject.Text, ResolveEmbeddedBinding, sourceCulture);
+            if(result.Strategy == CrystalEmbeddedTextStrategy.MailMerge)
+                control.Text = result.Text;
+            else if(result.Strategy == CrystalEmbeddedTextStrategy.Expression || result.Strategy == CrystalEmbeddedTextStrategy.MarkupExpression) {
+                control.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", result.Expression));
+                control.AllowMarkupText = result.Strategy == CrystalEmbeddedTextStrategy.MarkupExpression;
+                control.Multiline = true;
+                control.WordWrap = true;
             }
+            if(result.HasFields && result.Strategy == CrystalEmbeddedTextStrategy.Fallback)
+                Tracer.TraceWarning(NativeSR.TraceSource, string.Format("Control '{0}' contains unsupported or unresolved embedded fields; reason: {1}; original references were retained.",
+                    safeScriptNamePattern.IsMatch(control.Name ?? string.Empty) ? control.Name : "(unnamed)",
+                    result.Reason));
+            else if(result.ReviewReason != null)
+                Tracer.TraceWarning(NativeSR.TraceSource, "Control '" + control.Name + "' requires formatting review: " + result.ReviewReason);
             control.ForeColor = textObject.Color;
             control.Font = SystemDrawingConverter.CreateDXFont((Font)textObject.Font.Clone());
             return control;
@@ -1301,16 +1732,50 @@ namespace DevExpress.XtraReports.Import {
 
         XRControl ConvertSubreport(Band band, SubreportObject subreportObject) {
             var control = CreateXRControl<XRSubreport>(band, subreportObject.Name);
-            ReportDocument crystalSubreport = subreportObject.OpenSubreport(subreportObject.SubreportName);
+            string subreportName = subreportObject.SubreportName;
+            ReportDocument crystalSubreport = subreportObject.OpenSubreport(subreportName);
             if(crystalSubreport != null) {
                 var subCrystalConverter = new CrystalConverter();
+                subCrystalConverter.sourceCulture = sourceCulture;
                 ConversionResult converterResult = subCrystalConverter.Convert(crystalSubreport);
                 if(converterResult.TargetReport != null) {
                     control.ReportSource = converterResult.TargetReport;
-                    SubreportGenerated?.Invoke(this, new CrystalConverterSubreportGeneratedEventArgs(subreportObject.SubreportName, control, converterResult.TargetReport));
+                    ConvertSubreportLinks(control, subreportName, subCrystalConverter);
+                    SubreportGenerated?.Invoke(this, new CrystalConverterSubreportGeneratedEventArgs(subreportName, control, converterResult.TargetReport));
                 }
             }
             return control;
+        }
+
+        void ConvertSubreportLinks(XRSubreport control, string subreportName, CrystalConverter child) {
+            List<SubreportLink> links;
+            if(!subreportLinks.TryGetValue(subreportName, out links))
+                return;
+            foreach(SubreportLink link in links) {
+                string targetName;
+                Parameter target;
+                if(!TryGetTextFieldName(link.LinkedParameterName, out targetName) ||
+                    !child.parametersByOriginalNames.TryGetValue(targetName.TrimStart('?'), out target)) {
+                    child.TargetReport.FilterString = "False";
+                    Tracer.TraceError(NativeSR.TraceSource, "Subreport '" + subreportName + "' has an unresolved linked parameter '" + link.LinkedParameterName + "'; its output is suppressed.");
+                    continue;
+                }
+                string sourceName;
+                Parameter sourceParameter;
+                if(TryGetTextFieldName(link.MainReportFieldName, out sourceName) && sourceName.StartsWith("?", StringComparison.Ordinal) &&
+                    parametersByOriginalNames.TryGetValue(sourceName.Substring(1), out sourceParameter))
+                    control.ParameterBindings.Add(new ParameterBinding(target.Name, sourceParameter));
+                else {
+                    string source = ResolveReportField(link.MainReportFieldName);
+                    if(source == null) {
+                        child.TargetReport.FilterString = "False";
+                        Tracer.TraceError(NativeSR.TraceSource, "Subreport '" + subreportName + "' link source '" + link.MainReportFieldName + "' could not be resolved; its output is suppressed.");
+                        continue;
+                    }
+                    control.ParameterBindings.Add(new ParameterBinding(target.Name, TargetReport.DataSource, source));
+                }
+                target.Visible = false;
+            }
         }
 
         void SetControlBorder(XRControl control, Border border) {
@@ -1368,8 +1833,16 @@ namespace DevExpress.XtraReports.Import {
                 if(indexOfComma >= 0) {
                     string groupBy = dataMember.Substring(indexOfComma + 1).Trim(' ');
                     dataMember = dataMember.Substring(0, indexOfComma);
+                    string dailyField;
+                    if(dateGroupingFields.TryGetValue(GetDateGroupingKey(dataMember, groupBy), out dailyField)) {
+                        Tracer.TraceWarning(NativeSR.TraceSource, "Control '" + controlName + "' uses the converted daily date group; review its displayed date format against the Crystal group label.");
+                        return dailyField;
+                    }
                     Tracer.TraceError(NativeSR.TraceSource, string.Format(Messages.Warning_DataBinding_GroupByKindNotSupported_Format, controlName, groupBy));
                 }
+                string groupField = ResolveReportField(dataMember);
+                if(groupField != null)
+                    return groupField;
             }
             dataMember = dataMember.Trim('{', '}');
             string resultDataMember;

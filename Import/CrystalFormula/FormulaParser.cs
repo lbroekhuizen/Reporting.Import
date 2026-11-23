@@ -1,9 +1,16 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using DevExpress.Data.Filtering;
 
 namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
+    internal enum StringMembershipComparison {
+        Unknown,
+        CaseSensitive,
+        CaseInsensitive
+    }
+
     public partial class FormulaParser {
         public const string NotSupportedStub = "#NOT_SUPPORTED#";
         CriteriaOperator result;
@@ -18,6 +25,15 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
             throw new FormulaParserException(message);
         }
         internal static Formula Parse(yyInput lexer, bool allowUnrecognizedFunctions = false, Action<string> gotUnrecognizedFunctions = null) {
+            return ParseWithStringMembershipComparison(lexer, StringMembershipComparison.Unknown, allowUnrecognizedFunctions, gotUnrecognizedFunctions);
+        }
+        internal static Formula ParseWithStringMembershipComparison(yyInput lexer, StringMembershipComparison comparison, bool allowUnrecognizedFunctions = false, Action<string> gotUnrecognizedFunctions = null) {
+            FormulaLexer formulaLexer = lexer as FormulaLexer;
+            if(formulaLexer != null) {
+                string rewritten = RewriteMembershipOperators(formulaLexer.SourceText, comparison);
+                if(rewritten != null)
+                    lexer = new FormulaLexer(new StringReader(rewritten));
+            }
             var parser = new FormulaParser();
             parser.allowUnrecognizedFunctions = allowUnrecognizedFunctions;
             if(gotUnrecognizedFunctions != null)
@@ -96,7 +112,7 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
         CriteriaOperator GetFunctionOperator(object fnName, object fnParameters) {
             string name = (string)fnName;
             var parameters = (IList<CriteriaOperator>)fnParameters;
-            string lcName = name.ToLower();
+            string lcName = name.ToLowerInvariant();
             switch(lcName) {
                 case "isnull":
                     Assert(parameters.Count == 1);
@@ -110,11 +126,18 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                     Assert(parameters.Count == 1);
                     return new FunctionOperator(FunctionOperatorType.Upper, parameters);
                 case "trim":
+                    Assert(parameters.Count == 1);
+                    return new FunctionOperator(FunctionOperatorType.Trim, parameters);
                 case "rtrim":
                 case "righttrim":
                 case "trimright":
                     Assert(parameters.Count == 1);
-                    return new FunctionOperator(FunctionOperatorType.Trim, parameters);
+                    return CreateDirectionalTrim(parameters[0], false);
+                case "ltrim":
+                case "lefttrim":
+                case "trimleft":
+                    Assert(parameters.Count == 1);
+                    return CreateDirectionalTrim(parameters[0], true);
                 case "mid":
                     Assert(parameters.Count == 2 || parameters.Count == 3);
                     return new FunctionOperator(FunctionOperatorType.Substring, parameters);
@@ -137,13 +160,20 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                 case "iif":
                     Assert(parameters.Count % 2 == 1 && parameters.Count >= 3);
                     return new FunctionOperator(FunctionOperatorType.Iif, parameters);
+                case "__crystalcontains":
+                    Assert(parameters.Count == 2);
+                    return new FunctionOperator(FunctionOperatorType.Contains, parameters);
                 case "totext":
                 case "cstr":
-                    Assert(parameters.Count >= 1 && parameters.Count <= 3);
+                    Assert(parameters.Count >= 1 && parameters.Count <= 4);
                     if(parameters.Count == 1)
                         return new FunctionOperator(FunctionOperatorType.ToStr, parameters[0]);
-                    Assert(parameters.Count == 2
-                        || (parameters.Count == 3 && (parameters[2] as OperandValue).Value as string == string.Empty)); // decimal separator is not supported
+                    if(parameters.Count == 4) {
+                        var decimals = parameters[1] as OperandValue;
+                        Assert(!ReferenceEquals(decimals, null) && decimals.Value is int && (int)decimals.Value == 0
+                            && IsEmptyString(parameters[2]) && IsEmptyString(parameters[3]));
+                    } else
+                        Assert(parameters.Count == 2 || IsEmptyString(parameters[2]));
                     return new FunctionOperator("FormatString", new OperandValue(GenerateFormatString(parameters[1])), parameters[0]);
                 case "sum":
                     return CreateAggregate(parameters, Aggregate.Sum);
@@ -186,9 +216,25 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
                 return new FunctionOperator(name, parameters);
             return new FunctionOperator(FunctionOperatorType.Iif, new OperandValue(true), new OperandValue(NotSupportedStub), new OperandValue(new FunctionOperator(name, parameters).ToString()));
         }
+        static bool IsEmptyString(CriteriaOperator value) {
+            var operand = value as OperandValue;
+            return !ReferenceEquals(operand, null) && operand.Value is string && (string)operand.Value == string.Empty;
+        }
+        static CriteriaOperator CreateDirectionalTrim(CriteriaOperator value, bool trimLeft) {
+            // A non-space marker protects the side Crystal must leave unchanged.
+            var marked = trimLeft ? new BinaryOperator(value, new ConstantValue("x"), BinaryOperatorType.Plus)
+                : new BinaryOperator(new ConstantValue("x"), value, BinaryOperatorType.Plus);
+            var trimmed = new FunctionOperator(FunctionOperatorType.Trim, marked);
+            CriteriaOperator result = trimLeft
+                ? new FunctionOperator(FunctionOperatorType.Substring, trimmed, new ConstantValue(0),
+                    new BinaryOperator(new FunctionOperator(FunctionOperatorType.Len, trimmed), new ConstantValue(1), BinaryOperatorType.Minus))
+                : new FunctionOperator(FunctionOperatorType.Substring, trimmed, new ConstantValue(1));
+            return new FunctionOperator(FunctionOperatorType.Iif, new UnaryOperator(UnaryOperatorType.IsNull, value),
+                new ConstantValue(null), result);
+        }
         CriteriaOperator GetSpecialField(object fieldName) {
             string fieldNameString = (string)fieldName;
-            if(fieldNameString == "CurrentDate")
+            if(string.Equals(fieldNameString, "CurrentDate", StringComparison.OrdinalIgnoreCase))
                 return new FunctionOperator(FunctionOperatorType.Today);
             throw new FormulaParserException($"Special Field '{fieldName}' is not supported.");
         }
@@ -287,6 +333,241 @@ namespace DevExpress.XtraReports.Design.Import.CrystalFormula {
         void Assert(bool condition) {
             if(!condition)
                 throw new FormulaParserException("syntax error");
+        }
+
+        sealed class MembershipToken {
+            public int Kind;
+            public object Value;
+            public string Text;
+            public int Start;
+            public int End;
+        }
+
+        static string RewriteMembershipOperators(string source, StringMembershipComparison comparison) {
+            if(source.Length > 64000)
+                return null;
+            var tokens = new List<MembershipToken>();
+            try {
+                var lexer = new FormulaLexer(new StringReader(source));
+                while(lexer.Advance()) {
+                    if(tokens.Count >= 4096)
+                        return null;
+                    tokens.Add(new MembershipToken {
+                        Kind = lexer.CurrentToken,
+                        Value = lexer.CurrentValue,
+                        Text = source.Substring(lexer.CurrentTokenPosition, lexer.Position - lexer.CurrentTokenPosition),
+                        Start = lexer.CurrentTokenPosition,
+                        End = lexer.Position
+                    });
+                }
+            } catch(FormulaParserException) {
+                return null;
+            }
+            var replacements = new List<Tuple<int, int, string>>();
+            for(int i = 0; i < tokens.Count; i++) {
+                if(tokens[i].Kind != Token.IDENTIFIER || !string.Equals((string)tokens[i].Value, "in", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                int leftStart = i - 1;
+                int leftEnd = i - 1;
+                int leftOpen = -1;
+                string leftCase = null;
+                if(leftEnd >= 0 && tokens[leftEnd].Kind == ')') {
+                    leftOpen = FindMatchingOpen(tokens, leftEnd);
+                    int function = leftOpen - 1;
+                    if(function >= 0 && tokens[function].Kind == Token.IDENTIFIER) {
+                        string name = (string)tokens[function].Value;
+                        if(IsCaseFunction(name)) {
+                            leftCase = name;
+                            leftStart = function;
+                        }
+                    }
+                }
+                if(leftStart < 0)
+                    return null;
+
+                if(i + 1 >= tokens.Count || tokens[i + 1].Kind != '[') {
+                    int rightEnd;
+                    int rightOpen;
+                    string rightCase;
+                    if(leftCase != null && TryReadCaseFunction(tokens, i + 1, out rightOpen, out rightEnd, out rightCase) &&
+                        string.Equals(leftCase, rightCase, StringComparison.OrdinalIgnoreCase)) {
+                        string leftArgument = source.Substring(tokens[leftOpen].End, tokens[leftEnd].Start - tokens[leftOpen].End).Trim();
+                        string rightArgument = source.Substring(tokens[rightOpen].End, tokens[rightEnd].Start - tokens[rightOpen].End).Trim();
+                        if(leftArgument.Length == 0 || rightArgument.Length == 0)
+                            return null;
+                        string contains = "__CrystalContains(" + leftCase + "(" + rightArgument + "), " + leftCase + "(" + leftArgument + "))";
+                        replacements.Add(Tuple.Create(tokens[leftStart].Start, tokens[rightEnd].End, contains));
+                        i = rightEnd;
+                        continue;
+                    }
+                    if(leftCase != null || comparison == StringMembershipComparison.Unknown ||
+                        !IsStringOperand(tokens, leftStart, leftEnd) || !IsStringOperand(tokens, i + 1, i + 1))
+                        return null;
+                    string needle = source.Substring(tokens[leftStart].Start, tokens[leftEnd].End - tokens[leftStart].Start);
+                    string haystack = source.Substring(tokens[i + 1].Start, tokens[i + 1].End - tokens[i + 1].Start);
+                    if(comparison == StringMembershipComparison.CaseInsensitive) {
+                        needle = "UpperCase(" + needle + ")";
+                        haystack = "UpperCase(" + haystack + ")";
+                    }
+                    replacements.Add(Tuple.Create(tokens[leftStart].Start, tokens[i + 1].End,
+                        "__CrystalContains(" + haystack + ", " + needle + ")"));
+                    i++;
+                    continue;
+                }
+
+                if(leftCase != null || !IsMembershipOperand(tokens, leftStart, leftEnd))
+                    return null;
+                int cursor = i + 2;
+                int close = -1;
+                var values = new List<string>();
+                string rangeStart = null;
+                string rangeEnd = null;
+                int firstAtomStart = cursor;
+                if(cursor < tokens.Count && TryReadMembershipAtom(tokens, ref cursor, out rangeStart)) {
+                    if(cursor < tokens.Count && tokens[cursor].Kind == Token.IDENTIFIER &&
+                        string.Equals((string)tokens[cursor].Value, "to", StringComparison.OrdinalIgnoreCase)) {
+                        cursor++;
+                        if(!TryReadMembershipAtom(tokens, ref cursor, out rangeEnd))
+                            return null;
+                    } else {
+                        if(!IsNumericConstantSpan(tokens, firstAtomStart, cursor))
+                            return null;
+                        values.Add(rangeStart);
+                        while(cursor < tokens.Count && tokens[cursor].Kind == ',') {
+                            cursor++;
+                            string value;
+                            if(!TryReadNumericConstant(tokens, ref cursor, out value))
+                                return null;
+                            values.Add(value);
+                        }
+                    }
+                    if(cursor >= tokens.Count || tokens[cursor].Kind != ']')
+                        return null;
+                    close = cursor;
+                }
+                if(close < 0)
+                    return null;
+
+                string left = source.Substring(tokens[leftStart].Start, tokens[leftEnd].End - tokens[leftStart].Start);
+                string expression;
+                if(rangeEnd != null) {
+                    expression = "((" + left + " >= " + rangeStart + ") and (" + left + " <= " + rangeEnd + "))";
+                } else {
+                    var comparisons = values.Select(value => "(" + left + " = " + value + ")").ToArray();
+                    expression = comparisons.Length == 1 ? comparisons[0] : "(" + string.Join(" or ", comparisons) + ")";
+                }
+                replacements.Add(Tuple.Create(tokens[leftStart].Start, tokens[close].End, expression));
+                i = close;
+            }
+            if(replacements.Count == 0)
+                return null;
+            var result = new System.Text.StringBuilder(source.Length + replacements.Count * 32);
+            int position = 0;
+            foreach(var replacement in replacements) {
+                if(replacement.Item1 < position)
+                    return null;
+                result.Append(source, position, replacement.Item1 - position);
+                result.Append(replacement.Item3);
+                position = replacement.Item2;
+            }
+            result.Append(source, position, source.Length - position);
+            return result.Length <= 64000 ? result.ToString() : null;
+        }
+
+        static int FindMatchingOpen(List<MembershipToken> tokens, int close) {
+            int depth = 0;
+            for(int i = close; i >= 0; i--) {
+                if(tokens[i].Kind == ')')
+                    depth++;
+                else if(tokens[i].Kind == '(' && --depth == 0)
+                    return i;
+            }
+            return -1;
+        }
+
+        static bool TryReadCaseFunction(List<MembershipToken> tokens, int start, out int open, out int close, out string name) {
+            open = close = -1;
+            name = null;
+            if(start < 0 || start + 1 >= tokens.Count || tokens[start].Kind != Token.IDENTIFIER || tokens[start + 1].Kind != '(')
+                return false;
+            name = (string)tokens[start].Value;
+            if(!IsCaseFunction(name))
+                return false;
+            open = start + 1;
+            int depth = 0;
+            for(int i = open; i < tokens.Count; i++) {
+                if(tokens[i].Kind == '(')
+                    depth++;
+                else if(tokens[i].Kind == ')' && --depth == 0) {
+                    close = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static bool IsCaseFunction(string name) {
+            return string.Equals(name, "UpperCase", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "LowerCase", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool IsMembershipOperand(List<MembershipToken> tokens, int start, int end) {
+            if(start != end)
+                return false;
+            MembershipToken token = tokens[start];
+            return token.Kind == Token.COLUMN || token.Kind == Token.PARAM ||
+                (token.Kind == Token.CONST && IsNumber(token.Value));
+        }
+
+        static bool IsStringOperand(List<MembershipToken> tokens, int start, int end) {
+            return start == end && (tokens[start].Kind == Token.COLUMN || tokens[start].Kind == Token.PARAM ||
+                (tokens[start].Kind == Token.CONST && tokens[start].Value is string));
+        }
+
+        static bool TryReadMembershipAtom(List<MembershipToken> tokens, ref int position, out string text) {
+            text = null;
+            int start = position;
+            if(position < tokens.Count && tokens[position].Kind == '-')
+                position++;
+            if(position >= tokens.Count)
+                return false;
+            MembershipToken token = tokens[position];
+            if(token.Kind != Token.COLUMN && token.Kind != Token.PARAM &&
+                !(token.Kind == Token.CONST && IsNumber(token.Value)))
+                return false;
+            if(token.Kind == Token.CONST && !IsNumber(token.Value))
+                return false;
+            if(position > start && token.Kind != Token.CONST)
+                return false;
+            text = string.Concat(tokens.Skip(start).Take(position - start + 1).Select(part => part.Text));
+            position++;
+            return true;
+        }
+
+        static bool TryReadNumericConstant(List<MembershipToken> tokens, ref int position, out string text) {
+            text = null;
+            int start = position;
+            if(position < tokens.Count && tokens[position].Kind == '-')
+                position++;
+            if(position >= tokens.Count || tokens[position].Kind != Token.CONST || !IsNumber(tokens[position].Value))
+                return false;
+            text = string.Concat(tokens.Skip(start).Take(position - start + 1).Select(part => part.Text));
+            position++;
+            return true;
+        }
+
+        static bool IsNumericConstantSpan(List<MembershipToken> tokens, int start, int end) {
+            if(start < 0 || end <= start)
+                return false;
+            if(tokens[start].Kind == '-')
+                start++;
+            return end == start + 1 && tokens[start].Kind == Token.CONST && IsNumber(tokens[start].Value);
+        }
+
+        static bool IsNumber(object value) {
+            return value is byte || value is sbyte || value is short || value is ushort || value is int || value is uint ||
+                value is long || value is ulong || value is float || value is double || value is decimal;
         }
         CriteriaOperator GetSelectExpression(CriteriaOperator selectExpression, List<Tuple<List<CriteriaOperator>, CriteriaOperator>> caseList, CriteriaOperator defaultExpression) {
             List<CriteriaOperator> operands = new List<CriteriaOperator>();
