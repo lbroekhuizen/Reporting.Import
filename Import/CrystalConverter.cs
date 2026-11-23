@@ -477,6 +477,10 @@ namespace DevExpress.XtraReports.Import {
                 string result;
                 if(TryGetSimpleBindingPath(crystalFormula, columnsMap, getCalculatedFieldByFormula, calculatedFieldName, dataMember, out result))
                     return result;
+                if(FormulaVariables.HasSharedNumberVar(crystalFormula, sharedNumberVars)) {
+                    formula = null;
+                    return CreateNotSupportedExpression(crystalFormula);
+                }
                 string rewritten = FormulaVariables.Rewrite(crystalFormula, sharedNumberVars);
                 if(rewritten != null) {
                     List<string> columns = FormulaVariables.GetColumns(rewritten);
@@ -486,6 +490,9 @@ namespace DevExpress.XtraReports.Import {
                         stringVariablesRewritten?.Invoke();
                 }
                 formula = ParseFormula(rewritten ?? crystalFormula, calculatedFieldName);
+                return CreateNotSupportedExpression(crystalFormula);
+            }
+            static string CreateNotSupportedExpression(string crystalFormula) {
                 return string.Format("Iif(True, '{0}', '{1}')", FormulaParser.NotSupportedStub, crystalFormula.Replace("'", "''"));
             }
             static bool StringHasSingleChar(string value, char searchChar) {
@@ -954,16 +961,15 @@ namespace DevExpress.XtraReports.Import {
         }
 
         void CollectSharedNumberVars(FormulaFieldDefinitions crystalFormulae) {
-            var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var formulas = new List<Tuple<string, string>>();
             foreach(FormulaFieldDefinition formula in crystalFormulae) {
-                foreach(string name in FormulaVariables.GetNumberVarNames(formula.Text)) {
-                    string owner;
-                    if(!owners.TryGetValue(name, out owner))
-                        owners.Add(name, formula.Name);
-                    else if(!string.Equals(owner, formula.Name, StringComparison.OrdinalIgnoreCase))
-                        sharedNumberVars.Add(name);
-                }
+                formulas.Add(Tuple.Create(formula.Name, formula.Text));
             }
+            foreach(string name in FormulaVariables.GetSharedNumberVarNames(formulas))
+                sharedNumberVars.Add(name);
+            if(sharedNumberVars.Count > 0)
+                Tracer.TraceWarning(NativeSR.TraceSource,
+                    "Repeated Crystal NumberVar declarations may share state across formulas. That shared state and its evaluation order are not modeled by independent DevExpress calculated fields; affected formulas remain unsupported.");
         }
 
         void CollectFormulaColumns(FormulaFieldDefinitions crystalFormulae) {

@@ -136,6 +136,52 @@ reused. By default, the script uses
 `bin\Debug\ReportsImport.exe`; use
 `-Converter "C:\path\to\ReportsImport.exe"` for a different build.
 
+# Crystal Reports Processing Order and Formula State
+
+Crystal Reports has separate **report layout/print order** and **formula
+evaluation order**. A typical report lays out the Report Header, repeating
+Page Header, Group Header(s), Details, Group Footer(s), Report Footer, and
+repeating Page Footer. Groups can nest and repeat; sections can be suppressed,
+repeated, or moved to another page, and pagination affects when page-related
+values are available. This describes where content appears, not a guaranteed
+order for evaluating every formula.
+
+Formula evaluation can occur at different times: `BeforeReadingRecords`,
+`WhileReadingRecords`, or `WhilePrintingRecords`. These evaluation-time
+functions select when a formula is evaluated; record selection, grouping,
+sorting, summaries, subreports, and pagination all affect the surrounding
+processing. Formula fields in the same section must not be assumed to run
+top-to-bottom based on their visual placement. Use Crystal's `EvaluateAfter`
+when one formula explicitly depends on another, and confirm the dependency is
+valid for their evaluation times.
+
+Variable scope and reset point matter as much as formula timing: `Local` state
+belongs to one formula, `Global` state is shared within a report, and `Shared`
+state can cross a main-report/subreport boundary. Stateful formulas may run
+once per record or group, or again during printing. Their initialization must
+occur in the right scope and phase; moving them into independent calculated
+expressions can change the result even if the formula text appears equivalent.
+
+This is why the converter only rewrites initialized variable blocks when they
+can be reduced safely within one formula. It conservatively leaves a numeric
+variable used by multiple formulas unsupported, because that can represent
+shared state; see [`FormulaVariables`](Import/CrystalFormula/FormulaVariables.cs),
+[`CrystalConverter`](Import/CrystalConverter.cs), and the
+[variable tests](Tests/FormulaVariables.Tests.ps1). The converter currently
+creates a DevExpress calculated field for every Crystal formula definition,
+without filtering on Crystal's `UseCount`, so an unsupported formula can still
+produce a diagnostic even if its direct-use count is zero. `UseCount` alone
+does not prove a formula is unused; inspect formula-to-formula references and
+object placement before interpreting such a diagnostic as a visible runtime
+failure.
+
+For the processing-pass model and evaluation-time terminology, see SAP's
+[KBA 2594391, "How is a report processed in Crystal Reports?"](https://userapps.support.sap.com/sap/support/knowledge/en/2594391)
+(the full article requires SAP for Me access) and the
+[SAP Crystal Reports documentation](https://help.sap.com/docs/SAP_CRYSTAL_REPORTS).
+Treat the section sequence above as a layout guide, not a substitute for
+checking the source report's formula timing, dependencies, and rendered output.
+
 # RDL/RDLC and Crystal Reports Conversion Specifics
 
 If an RDL/RDLC or Crystal Reports function cannot be converted, it is replaced with the **"NOT_SUPPORTED"** message, as in the following [expression](https://docs.devexpress.com/XtraReports/120091/detailed-guide-to-devexpress-reporting/use-expressions) example:
