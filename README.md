@@ -28,8 +28,10 @@ dotnet msbuild .\DevExpress.XtraReports.Import.csproj /t:Build /p:Configuration=
 ```
 
 The executable is written to `bin\Release\ReportsImport.exe`. A Release build
-or publish also refreshes `Deploy`: it copies the batch script and project
-`report-name-map.json`, replaces `Deploy\bin` with the build output, and creates
+or publish also refreshes `Deploy`: it copies the launch scripts and project
+`report-name-map.json`, includes the Dutch guides from `Deploy.README.md` and
+`Deploy.INSTALLATIE.md` as `Deploy\README.md` and `Deploy\INSTALLATIE.md`,
+replaces `Deploy\bin` with the build output, and creates
 `Deploy\Reports\Input` if needed. Existing reports in that input folder are
 preserved.
 
@@ -80,6 +82,11 @@ That script defaults to `Deploy\Reports\Input`, `Deploy\Reports\Output`, and
 `Deploy\bin\ReportsImport.exe`. Input and output directories must not overlap.
 Input links and junctions are skipped; links in the input/output paths are
 rejected.
+
+Double-click `Convert-Reports.cmd` to launch the PowerShell script and keep the
+window open when it finishes. The launcher also forwards command-line arguments
+and preserves the conversion exit code. Its execution-policy bypass applies only
+to the PowerShell process it starts.
 
 ## Output names and logs
 
